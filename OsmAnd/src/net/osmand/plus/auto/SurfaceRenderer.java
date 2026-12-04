@@ -61,6 +61,7 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 	private long chizuLastErrorMs;
 	private static final int CHIZU_HELD_MESSAGE = OsmAndConstants.UI_HANDLER_MAP_VIEW + 18;
 	private int chizuRecoveries;
+	private int chizuNoSurfaceChecks; // 白い熊 地図 5.6.0+008
 	private final Runnable chizuWatchdog = this::chizuCheckFrames;
 	private Lifecycle chizuLifecycle;
 
@@ -101,6 +102,12 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 	private boolean flatByUser;
 	private long chizuSurfaceLostMs; // 白い熊 地図 +074
 	private boolean loggedFlat;
+	// 白い熊 地図 5.6.0+007: the size the off-screen renderer was built with. A host that hands over a
+	// surface of another size in mid-session (AARE: dashboard card ⇄ full screen) gets a renderer of
+	// that size; Android Auto itself never resizes, so upstream keeps the first one (OsmAnd #27260).
+	private int chizuRendererWidth;
+	private int chizuRendererHeight;
+	private int chizuRendererDpi;
 	private final Runnable keep3D = this::keep3D;
 
 	private static final float surfaceWidthMultiply = 0.5f;
@@ -188,6 +195,9 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 						+ (chizuSurfaceLostMs > 0 ? " back after " + (android.os.SystemClock.elapsedRealtime() - chizuSurfaceLostMs) / 1000 + " s" : "")
 						+ " renderer=" + (offscreenMapRendererView != null ? "kept" : "none")); // +074
 				chizuSurfaceLostMs = 0;
+				chizuNoSurfaceChecks = 0; // 白い熊 地図 5.6.0+008: a new surface starts the count anew
+				net.osmand.plus.chizu.ChizuCarGps.ensure(carContext); // +009: a surface means a host — its position again
+				chizuRecoveries = 0;
 				if (surface != null) {
 					surface.release();
 				}
@@ -195,6 +205,17 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 				SurfaceRenderer.this.surfaceContainer = surfaceContainer;
 				surface = surfaceContainer.getSurface();
 				setupSurfaceView(surfaceContainer);
+
+				// 白い熊 地図 5.6.0+007: a surface of another size needs a renderer of that size
+				if (offscreenMapRendererView != null && chizuRendererSizeDiffers()) {
+					net.osmand.plus.chizu.ChizuDriveLog.log("car surface resized: renderer " + chizuRendererWidth + "x" + chizuRendererHeight
+							+ " dpi=" + chizuRendererDpi + " → " + getWidth() + "x" + getHeight() + " dpi=" + getDpi() + ", rebuilding it");
+					try {
+						setupOffscreenRenderer();
+					} catch (RuntimeException e) {
+						net.osmand.plus.chizu.ChizuDriveLog.log("car renderer rebuild failed: " + e);
+					}
+				}
 
 				if (cachedVisibleArea != null) {
 					changeVisibleArea(cachedVisibleArea);
@@ -396,14 +417,21 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 		if (surface == null || !surface.isValid()) {
 			// a session with no surface draws nothing: seen after the app restarted under a live car
 			// session — ask the host again for the surface
-			if (idle >= CHIZU_STALL_MS && chizuRecoveries < 6) {
-				chizuRecoveries++;
-				net.osmand.plus.chizu.ChizuDriveLog.log("car session has no surface for " + idle / 1000
-						+ " s — asking the car for it again (#" + chizuRecoveries + ")");
+			// 白い熊 地図 5.6.0+008: was six askings for the whole session, and they were spent while no head unit
+			// was connected. A session that outlives several connections (AARE, 2026-12-03: nothing drawn on
+			// the fourth) then never asked the next host. Now it asks every time; the log is thinned instead.
+			if (idle >= CHIZU_STALL_MS) {
+				boolean say = ++chizuNoSurfaceChecks <= 6 || chizuNoSurfaceChecks % 6 == 0;
+				if (say) {
+					net.osmand.plus.chizu.ChizuDriveLog.log("car session has no surface for " + idle / 1000
+							+ " s — asking the car for it again (check #" + chizuNoSurfaceChecks + ")");
+				}
 				try {
 					carContext.getCarService(AppManager.class).setSurfaceCallback(mSurfaceCallback);
 				} catch (RuntimeException e) {
-					net.osmand.plus.chizu.ChizuDriveLog.log("car surface callback failed: " + e);
+					if (say) {
+						net.osmand.plus.chizu.ChizuDriveLog.log("car surface callback failed: " + e);
+					}
 				}
 			}
 			getApp().runInUIThread(chizuWatchdog, CHIZU_STALL_MS);
@@ -598,10 +626,16 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 			setupOffscreenRenderer();
 	}
 
+	private boolean chizuRendererSizeDiffers() {
+		return chizuRendererWidth != getWidth() || chizuRendererHeight != getHeight() || chizuRendererDpi != getDpi();
+	}
+
 	public synchronized void setupOffscreenRenderer() {
 		Log.i(TAG, "setupOffscreenRenderer");
 		if (getApp().useOpenGlRenderer()) {
 			if (surface != null && surface.isValid()) {
+				// 白い熊 地図 5.6.0+007: the renderer of the former surface size, to be replaced below
+				AtlasMapRendererView chizuResized = null;
 				if (offscreenMapRendererView != null) {
 					MapRendererContext mapRendererContext = NativeCoreContext.getMapRendererContext();
 					if (mapRendererContext != null && mapRendererContext.getMapRendererView() != offscreenMapRendererView) {
@@ -612,6 +646,12 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 							mapView.detachMapRenderer();
 						}
 						offscreenMapRendererView.stopRenderer();
+						offscreenMapRendererView = null;
+					} else if (mapRendererContext != null && mapView != null && chizuRendererSizeDiffers()) {
+						// 白い熊 地図 5.6.0+007: built for another surface size. It stays in the context, so
+						// the new view below takes its renderer over — the way the car takes the
+						// phone's — and the map keeps its position, zoom, tilt and layers
+						chizuResized = offscreenMapRendererView;
 						offscreenMapRendererView = null;
 					}
 				}
@@ -639,6 +679,9 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 
 							mapRendererContext.presetMapRendererOptions(offscreenMapRendererView, enableMSAA);
 							offscreenMapRendererView.setupRenderer(carContext, getWidth(), getHeight(), mapRendererView);
+							chizuRendererWidth = getWidth();
+							chizuRendererHeight = getHeight();
+							chizuRendererDpi = getDpi();
 							offscreenMapRendererView.setMinZoomLevel(ZoomLevel.swigToEnum(mapView.getMinZoom()));
 							offscreenMapRendererView.setMaxZoomLevel(ZoomLevel.swigToEnum(mapView.getMaxZoom()));
 							offscreenMapRendererView.setAzimuth(0);
@@ -666,6 +709,10 @@ public final class SurfaceRenderer implements DefaultLifecycleObserver, MapRende
 							}
 						}
 					}
+				}
+				if (chizuResized != null) {
+					// handed over: this only lets go of it; not handed over (it was not drawing yet): this stops it
+					chizuResized.stopRenderer();
 				}
 			}
 		}

@@ -299,6 +299,8 @@ public class NavigationSession extends Session implements NavigationListener, Os
 			net.osmand.plus.chizu.ChizuAgps.onDriveStart(app); // 白い熊 地図 +082
 			net.osmand.plus.chizu.ChizuCarGps.start(getCarContext()); // 白い熊 地図 +083
 			net.osmand.plus.chizu.ChizuWifiLocator.start(app, "car"); // +088: the car's GPS teaches it the roads
+		} else {
+			net.osmand.plus.chizu.ChizuCarGps.ensure(getCarContext()); // 白い熊 地図 5.6.0+009: a session started again
 		}
 		// A location that arrived before the session started must not be lost:
 		// OsmAndLocationProvider.setLocationFromService() stores one only while the session has started

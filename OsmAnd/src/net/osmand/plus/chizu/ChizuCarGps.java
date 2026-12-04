@@ -59,8 +59,52 @@ public final class ChizuCarGps {
 		return active() ? lastLoc : null;
 	}
 
+	private static final long ENSURE_GAP_MS = 4000;
+	private static long lastStartMs;
+	private static boolean ensurePending;
+	private static final long REPLAY_MS = 5000;
+	private static long lastFixTime;
+	private static long lastFixNewMs;
+	private static boolean replayCheck;
+	private static long lastReplayLogMs;
+
+	/**
+	 * 白い熊 地図 5.6.0+009: asks the car again unless it is giving its position right now. Called whenever a car
+	 * session starts or its surface comes back: a session that outlives the head unit's connection (AARE,
+	 * 2026-12-04) had asked the host of the former connection only, and the map followed the phone's
+	 * receiver from the first reconnect on. Asked at most once in {@value #ENSURE_GAP_MS} ms; a call that
+	 * comes sooner is looked at again after that time. Main thread.
+	 */
+	public static void ensure(@NonNull CarContext context) {
+		if (active()) {
+			return;
+		}
+		long since = SystemClock.elapsedRealtime() - lastStartMs;
+		if (lastStartMs != 0 && since < ENSURE_GAP_MS) {
+			if (!ensurePending) {
+				ensurePending = true;
+				new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+					ensurePending = false;
+					try {
+						net.osmand.plus.OsmandApplication a = (net.osmand.plus.OsmandApplication) context.getApplicationContext();
+						if (a.getCarNavigationSession() != null) { // the session it was asked for is still there
+							ensure(context);
+						}
+					} catch (Throwable e) {
+						ChizuDriveLog.log("car gps: asking again failed: " + e);
+					}
+				}, ENSURE_GAP_MS - since + 50);
+			}
+			return;
+		}
+		ChizuDriveLog.log("car gps: the car gives no position, asking it again");
+		start(context);
+	}
+
 	public static void start(@NonNull CarContext context) {
 		stop();
+		lastStartMs = SystemClock.elapsedRealtime();
+		replayCheck = true;
 		app = (net.osmand.plus.OsmandApplication) context.getApplicationContext();
 		try {
 			int level = context.getCarAppApiLevel();
@@ -68,7 +112,7 @@ public final class ChizuCarGps {
 				ChizuDriveLog.log("car gps: the car's API level is " + level + ", positions need 3");
 				return;
 			}
-			CarSensors s = context.getCarService(CarHardwareManager.class).getCarSensors();
+			CarSensors s = freshSensors(context);
 			OnCarDataAvailableListener<CarHardwareLocation> l = ChizuCarGps::onData;
 			s.addCarHardwareLocationListener(CarSensors.UPDATE_RATE_NORMAL, ContextCompat.getMainExecutor(context), l);
 			sensors = s;
@@ -80,6 +124,37 @@ public final class ChizuCarGps {
 		} catch (Throwable e) {
 			ChizuDriveLog.log("car gps: asking failed: " + e);
 		}
+	}
+
+	/**
+	 * 白い熊 地図 5.6.0+010: the car's sensors through the host that is connected <i>now</i>.
+	 * <p>
+	 * The library's own {@code CarHardwareManager} is made once per car session and keeps the first
+	 * host's hardware binder for good (CarHardwareHostDispatcher.mICarHardwareHost, car app library 1.7.0);
+	 * a new host on the same session — AARE after a head unit reconnect, 2026-12-04 — is never asked: every
+	 * new listener went to the host of the first connection, which answered once with its last fix and
+	 * then nothing. A manager made here asks the session's host dispatcher anew. The dispatcher is a
+	 * private field of CarContext, found by its type because the release build renames it; when that
+	 * fails, the library's manager is used as before.
+	 */
+	@android.annotation.SuppressLint("RestrictedApi")
+	@NonNull
+	private static CarSensors freshSensors(@NonNull CarContext context) {
+		try {
+			for (java.lang.reflect.Field f : CarContext.class.getDeclaredFields()) {
+				if (f.getType() == androidx.car.app.HostDispatcher.class) {
+					f.setAccessible(true);
+					androidx.car.app.HostDispatcher dispatcher = (androidx.car.app.HostDispatcher) f.get(context);
+					if (dispatcher != null) {
+						return new androidx.car.app.hardware.ProjectedCarHardwareManager(context, dispatcher).getCarSensors();
+					}
+				}
+			}
+			ChizuDriveLog.log("car gps: no host dispatcher found, the session's own hardware manager is used");
+		} catch (Throwable e) {
+			ChizuDriveLog.log("car gps: no fresh hardware manager (" + e + "), the session's own is used");
+		}
+		return context.getCarService(CarHardwareManager.class).getCarSensors();
 	}
 
 	public static void stop() {
@@ -119,7 +194,25 @@ public final class ChizuCarGps {
 		CarValue<Location> v = data.getLocation();
 		int status = v.getStatus();
 		long now = SystemClock.elapsedRealtime();
-		if (status == CarValue.STATUS_SUCCESS && v.getValue() != null) {
+		// 白い熊 地図 5.6.0+010: a host replays its last fix to a new listener. The fix this listener starts with is
+		// not a position when it is the one the former listener ended with, more than REPLAY_MS ago — only
+		// then: a parked car may well repeat one fix, and that goes on counting.
+		Location got = status == CarValue.STATUS_SUCCESS ? v.getValue() : null;
+		if (got != null && replayCheck) {
+			if (got.getTime() != 0 && got.getTime() == lastFixTime && now - lastFixNewMs > REPLAY_MS) {
+				if (now - lastReplayLogMs >= LOG_EVERY_MS) {
+					lastReplayLogMs = now;
+					ChizuDriveLog.log("car gps: the fix of " + (now - lastFixNewMs) / 1000 + " s ago again — not taken (answer " + count + ")");
+				}
+				return;
+			}
+			replayCheck = false;
+		}
+		if (got != null) {
+			if (got.getTime() != lastFixTime) {
+				lastFixTime = got.getTime();
+				lastFixNewMs = now;
+			}
 			try {
 				feed(v.getValue());
 			} catch (Throwable e) {
