@@ -3,6 +3,40 @@
 Everything built on top of stock OsmAnd (`upstream/master`). The version is
 `<upstream base>+<fork build>`; the base commits track OsmAnd's development line.
 
+## 5.6.0+011 — 2026-12-04
+
+Built on **OsmAnd 5.6.0** (`master` at `6b00e99fc1`), as 5.6.0+006. Covers the builds +007 to +011,
+none of which was released by itself; +010 was never delivered.
+
+### The car screen under a host that resizes and reconnects
+
+Found with [AARE](https://github.com/prototux/AARE) as the Car App Library host in place of the
+Android Auto phone app. Android Auto itself never resizes a car surface in mid-session and ends the
+car session at every disconnect, so none of these paths ran before.
+
+- **The car map fills a surface that changed its size.** When the host hands over a surface of
+  another width, height or density — AARE does, between its dashboard card and the full-screen map —
+  the off-screen map renderer is rebuilt at the new size. Stock OsmAnd keeps the first size, and the
+  full-screen map filled only the left ~62 % of the width, the rest light grey
+  ([osmandapp/OsmAnd#27260](https://github.com/osmandapp/OsmAnd/issues/27260)). The new renderer
+  takes the old one's state over, so position, zoom, tilt and layers stay, and the car session is not
+  restarted. Works in both directions.
+- **The map comes back after a head unit reconnect.** A car session with no surface asks the host
+  for one every 10 s for as long as it lasts. Before, it asked six times in the session's whole
+  life; a session that outlived several connections had spent them while nothing was connected, and
+  the next connection showed the host's buttons over an empty map until 地図 was force-stopped.
+- **The car's own position is taken up again after a reconnect.** At every session start and
+  whenever a surface arrives, 地図 asks the car for its position again unless the car is giving one.
+  The asking goes to the host connected at that moment: the car app library (1.7.0) keeps the first
+  host's hardware connection for the whole session, so a new host on a surviving session was never
+  asked and the map followed the phone's receiver. Seen working on one reconnect of a surviving
+  session; not yet tested over several, nor in a car.
+- **A replayed fix is not a position.** The fix a new listener starts with is not taken when it is
+  the one the former listener ended with, more than 5 s ago.
+- **Drive log** (Android Auto diagnostics): “car surface resized: renderer … → …, rebuilding it”,
+  “car gps: the car gives no position, asking it again”, and the no-surface line thinned to the
+  first six askings and then one a minute.
+
 ## 5.6.0+006 — 2026-11-24
 
 Built on **OsmAnd 5.6.0** (`master` at `6b00e99fc1`), as 5.6.0+001. Covers the builds +002 to +006,
