@@ -7,23 +7,29 @@ Navigation Directions), the offline OpenStreetMap map & navigation app for Andro
 This repo (`ShiroiKuma0/shiroikuma-chizu`) is a fork. We track upstream (`osmandapp/OsmAnd`) on
 `master` and layer our customizations on `custom`.
 
-## Read this first
+## Sync, commit and release
 
-Before any work, read **`.claude/skills/build-apk/SKILL.md`** (canonical build + delivery) and
-**`.claude/skills/upstream-new-version/SKILL.md`** (upstream sync + rebase).
+Sync, commit and release are the global skills **“up”**, **“c”** and **“p”**, with this repository's
+sheet `~/.claude/skills/up/repos/shiroikuma-chizu.md` and the rules `~/.claude/skills/up/RULES.md`.
+There are no local skills. The build and delivery commands are in the sheet (headings 5 and 6) and
+repeated below.
 
-## Fork workflow — READ THIS FIRST
+## Fork workflow
 
 ### Git remotes & branches
 - `origin` → `git@github.com:ShiroiKuma0/shiroikuma-chizu.git` (push here).
-- `upstream` → `https://github.com/osmandapp/OsmAnd.git` (fetch only).
+- `upstream` → `https://github.com/osmandapp/OsmAnd.git` (fetch only; its push address is `DISABLED`).
 - `master` — mirrors `upstream/master`, **fast-forward only**, no fork work.
 - `custom` — all our work; rebased onto `master` on each upstream sync.
 
-Upstream does NOT tag releases in this repo; it cuts **release branches** (`r5.0` … `r5.3`) and bumps
-the version literals on `master` when a release line closes. We base on `upstream/master` (the dev
-line — this is what OsmAnd nightlies ship) and treat a change of the `versionName` literal in
-`OsmAnd/build.gradle` as "new upstream version".
+Upstream does NOT tag releases in this repo; it cuts **release branches** (`r5.x`) and bumps the
+version literals on `master` when a release line closes. We base on the tip of `upstream/master` (the
+dev line — this is what OsmAnd nightlies ship).
+
+- **Upstream tracking: `git`** — `custom` is rebased onto the tip of upstream's `master`, so the fork
+  versionName pins the upstream base:
+  `<upstream>+<base date>.<HH-MM>.g<sha>+<BUILD_NUMBER, 3 digits>`.
+  See the global **`git-versioning`** skill.
 
 ### Our customizations (install identity + build)
 | What | Value | Where |
@@ -32,27 +38,30 @@ line — this is what OsmAnd nightlies ship) and treat a change of the `versionN
 | Code namespace | `net.osmand.plus` (**unchanged** from upstream) | `OsmAnd/build-common.gradle` |
 | App label | `白い熊 地図` | `productFlavors.androidFull` `resValue "string", "app_name"` |
 | FileProvider authority | `${applicationId}.fileprovider` (code derives it from `getPackageName()`) | `OsmAnd/AndroidManifest.xml` |
-| Version tail | `versionName = "<base>+NNN"` (counter zero-padded), `versionCode = <base>*10000+N` | fork lines at the end of `defaultConfig` in `OsmAnd/build.gradle` |
-| Build counter | `BUILD_NUMBER` | root `gradle.properties` (bumped by `buildApk`, reset to 1 on upstream sync) |
+| Version | `versionName = "<upstream version>+<pin>+NNN"`, `versionCode = FORK_VERSION_CODE` | fork lines at the end of `defaultConfig` in `OsmAnd/build.gradle` |
+| Counter and version code | `BUILD_NUMBER`, `FORK_VERSION_CODE` | root `gradle.properties` (both raised by `buildApk` before the build) |
 | Signing | gitignored `keystore.properties` → `~/.android-keystores/shiroikuma-chizu.jks` (alias `chizu`) | `signingConfigs.fork` + release buildType in `OsmAnd/build.gradle` |
-| Build task | `buildApk` (assemble + copy to `~/tmp` + bump counter) | end of `OsmAnd/build.gradle` |
+| Build task | `buildApk` (raise the two keys + assemble + copy to `~/tmp`; fails if the APK exists) | end of `OsmAnd/build.gradle` |
 | Icon | black-yellow traced pin (yellow `#FFFF00` edge-trace on black) | `OsmAnd/res/drawable/ic_launcher_chizu_foreground.xml`, `values/chizu_colors.xml`, `mipmap-anydpi-v26/icon.xml`, `mipmap-*/icon.png` |
 
-The upstream base version literals (`versionCode 5399` / `versionName "5.4.0"`) in
-`OsmAnd/build.gradle` `defaultConfig` are **upstream's own lines** — they update automatically on
-rebase; never edit them by hand. Our fork lines sit AFTER them and multiply/append.
+Upstream's own version literals (`versionCode` / `versionName` in `OsmAnd/build.gradle`
+`defaultConfig`) are **upstream's lines** — they update on rebase; never edit them by hand. Our two
+fork lines sit AFTER them.
 
 ### Versioning & APK naming
-- Fork `versionName = "<upstreamBase>+NNN"` (e.g. `5.4.0+019`), `versionCode = <upstreamCode> * 10000 + N`
-  (e.g. `5399 * 10000 + 19 = 53990019`). When upstream's code climbs, the new line's codes exceed the
-  old — upgrades stay monotonic.
-- **The versionName counter is zero-padded to three digits**, so APK filenames and the release tags
-  taken from them sort in build order (`+010` after `+009`, not before `+9`). The `versionCode` keeps
-  the plain integer — padding is text only. Builds up to `+017` predate this and stay unpadded;
-  never rename or retag them.
-- `BUILD_NUMBER` (root `gradle.properties`) is bumped by `buildApk` after every successful build and
-  reset to `1` on each new upstream version.
+- Name: `<upstream version>+<pin>+<NNN>`, e.g. `5.6.0+2026-11-22.20-56.g6b00e99f+012`. The pin is the
+  upstream commit `custom` sits on (`git merge-base HEAD upstream/master`): its committer date and
+  time in UTC and its 8-character hash. The build computes it; nothing stores it.
+- `BUILD_NUMBER` names the last build, zero-padded to three digits. It rises by one with every
+  build and **restarts at `000` on every new upstream base commit** (“up” does that).
+- `FORK_VERSION_CODE` is the version code of the last build: a plain number, one higher with every
+  build, never reset and computed from nothing.
+- `buildApk` raises both keys **before** the build; they are committed with the next commit.
+- Builds up to `5.6.0+011` have no pin, and builds up to `+017` of 5.4.0 an unpadded counter; never
+  rename or retag them.
 - APK: `shiroikuma-chizu_<versionName>_arm64-v8a.apk`, copied to `~/tmp/`.
+- Our changelog is `CHANGELOG-shiroikuma.md` (top section `## Unreleased` between releases, written
+  before the build).
 
 ### Build variant & external prerequisites
 - We build **`androidFullOpenglArm64Release`** (full feature set incl. the 3D OpenGL core, arm64).
@@ -74,17 +83,17 @@ rebase; never edit them by hand. Our fork lines sit AFTER them and multiply/appe
 
 ### Build commands
 ```bash
-# Our build: signed release → ~/tmp + bump BUILD_NUMBER (use this)
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=/home/shiroikuma/android-sdk ./gradlew buildApk < /dev/null
-# Release APK only (no copy / no bump)
+# Our build: raise the counter and the version code, signed release → ~/tmp (use this)
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=/home/shiroikuma/android-sdk ./gradlew buildApk --console=plain < /dev/null
+# Release APK only (no copy, no new number)
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=/home/shiroikuma/android-sdk ./gradlew assembleAndroidFullOpenglArm64Release
 ```
 
 ### Toolchain
 - JDK **21** at `/usr/lib/jvm/java-21-openjdk-amd64` (host default `java` is JDK 11; always set
   `JAVA_HOME`). Android SDK at `~/android-sdk` (`sdk.dir` in gitignored `local.properties`).
-- `compileSdk`/`targetSdk` 35, `minSdk` 24, build-tools 35.0.0, AGP 8.7.3, Kotlin 2.1.20
-  (see `versions.gradle` / root `build.gradle` — upstream's, tracks upstream).
+- SDK levels, build-tools, AGP and Kotlin are upstream's and move with it: read them from
+  `versions.gradle` and the root `build.gradle`.
 
 ## Repo layout (upstream OsmAnd)
 - `OsmAnd/` — the Android app module (Java + some Kotlin/Compose; `src/net/osmand/plus/...`).
@@ -101,12 +110,13 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=/home/shiroikuma/andro
   connected, else `/scp` to `skhw:~/tmp/`. Never `adb install` / `adb uninstall` — 白い熊 installs
   manually from `/sdcard/tmp/`.
 - **Always run `adb` with `dangerouslyDisableSandbox: true`** (the sandbox blocks adb's server socket).
-- **Never commit/push unprompted.** Build, let 白い熊 test, and only commit/push on an explicit
-  **"Push"**. After an upstream rebase, `custom` needs `git push --force-with-lease origin custom`.
+- **Never commit or push unprompted** — only on “/c” or “/p”, or when 白い熊 says so in words.
 - **Every build bumps `+NNN`** — never reuse a build number, never overwrite an older APK in `~/tmp`.
 - `keystore.properties`, `*.jks`, `local.properties` are gitignored — never commit them.
-- On a new upstream version, run the `upstream-new-version` skill (proceed-gated feature table BEFORE
-  the rebase, then rebase `custom`, reset `BUILD_NUMBER=1`, build `+001`).
+- A new upstream state is taken in with “/up”: a table of what upstream brings and a wait for
+  “proceed” BEFORE the rebase, then the rebase of `custom`, `BUILD_NUMBER` to `000`, and a build.
+- Recalibrating the routing to the driving is the procedure in `docs/recalibrate-driving.md`
+  (tools in `tools/chizu/`), not a skill.
 - Keep our changes a **small, legible layer** on top of upstream — prefer new files / minimal edits;
   never rename the `net.osmand.plus` namespace.
 
