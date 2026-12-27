@@ -1,7 +1,26 @@
 # Changelog — 白い熊 地図
 
-Everything built on top of stock OsmAnd (`upstream/master`). The version is
-`<upstream base>+<fork build>`; the base commits track OsmAnd's development line.
+Everything built on top of stock OsmAnd (`upstream/master`). Up to 5.6.0+011 the version is
+`<upstream version>+<fork build>`; from the next build on it carries the upstream commit the fork
+sits on: `<upstream version>+<date>.<HH-MM>.g<sha>+<fork build>` (committer time in UTC).
+
+## Unreleased
+
+### 白い熊 地図
+
+- **The version names its upstream base.** The name is now
+  `5.6.0+2026-11-22.20-56.g6b00e99f+NNN`: OsmAnd's version, the commit of OsmAnd's `master` the fork
+  is built on (its committer date and time in UTC, and its hash), and the build counter. OsmAnd's
+  own version stands still for months on `master`, so until now the name did not say how current
+  the fork is. The counter restarts at `+000` whenever the base moves.
+- **The version code is a plain number of our own**, one higher with every build (56500012 for the
+  first build in this form), no longer computed from OsmAnd's code and the counter.
+- A build that would overwrite an existing APK fails instead.
+- This file was `CHANGELOG.md` until now.
+
+### Upstream OsmAnd
+
+- Nothing new: the base is still `6b00e99fc1`.
 
 ## 5.6.0+011 — 2026-12-04
 
