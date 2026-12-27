@@ -22,19 +22,64 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 //        </unzip>
 // Less important
 
-// --- shiroikuma fork: signing from gitignored keystore.properties + per-build version tail ---
-// forkVersionName = "<upstreamBase>+NNN", forkVersionCode = <upstreamCode>*10000 + N,
-// where N = BUILD_NUMBER from the root gradle.properties (bumped by buildApk, reset to 1 on upstream sync).
-// The versionName counter is zero-padded to three digits, so the APK filenames it feeds — and the
-// release tags derived from them — sort in build order (+010 after +009, not before +9). The
-// versionCode keeps the plain integer: padding is a text convention, and the code must stay numeric.
+// --- shiroikuma fork: signing from gitignored keystore.properties + our version ---
+// versionName = "<upstream version>+<pin of the upstream base commit>+NNN", NNN = BUILD_NUMBER, padded to
+// three digits so that APK names and release tags sort in build order; versionCode = FORK_VERSION_CODE.
+// Both keys live in the root gradle.properties and are raised by buildApk before the build.
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
 	keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
-def forkBuildNumber = (project.findProperty("BUILD_NUMBER") ?: "1").toString().trim().toInteger()
+// The counter and the version code (root gradle.properties): BUILD_NUMBER names the LAST build and
+// restarts at 000 on every new upstream base; FORK_VERSION_CODE is a plain number, one higher with
+// every build, never reset and computed from nothing. buildApk raises both BEFORE the build — here,
+// at configuration time, because the version is read here.
+def forkPropsFile = rootProject.file("gradle.properties")
+def forkIsBuild = gradle.startParameter.taskNames.any { it == 'buildApk' || it.endsWith(':buildApk') }
+def forkBuildNumber = (project.findProperty("BUILD_NUMBER") ?: "0").toString().trim().toInteger()
+def forkVersionCode = (project.findProperty("FORK_VERSION_CODE") ?: "0").toString().trim().toInteger()
+if (forkIsBuild) {
+	forkBuildNumber += 1
+	forkVersionCode += 1
+	def forkProps = forkPropsFile.getText("UTF-8")
+	if (!(forkProps =~ /(?m)^BUILD_NUMBER=\d+$/) || !(forkProps =~ /(?m)^FORK_VERSION_CODE=\d+$/)) {
+		throw new GradleException("gradle.properties must hold BUILD_NUMBER=<n> and FORK_VERSION_CODE=<n>")
+	}
+	forkProps = forkProps.replaceFirst(/(?m)^BUILD_NUMBER=\d+$/, "BUILD_NUMBER=" + String.format("%03d", forkBuildNumber))
+	forkProps = forkProps.replaceFirst(/(?m)^FORK_VERSION_CODE=\d+$/, "FORK_VERSION_CODE=" + forkVersionCode)
+	forkPropsFile.setText(forkProps, "UTF-8")
+}
 def forkBuildTail = String.format("%03d", forkBuildNumber)
+
+// The upstream pin (git-versioning skill): custom sits on the tip of upstream's master, whose version
+// literal stands still between releases, so the name carries the base commit — the merge-base with
+// the upstream mirror, never our own HEAD — as "+<committer date, UTC>.<HH-mm>.g<8-char sha>".
+// A checkout without the mirror gets no pin; the build never fails over it.
+def forkGit = { String... cmd ->
+	try {
+		return providers.exec {
+			commandLine(cmd)
+			workingDir = rootProject.rootDir
+			ignoreExitValue = true
+		}.standardOutput.asText.get().trim()
+	} catch (Exception e) {
+		return ""
+	}
+}
+def forkBaseSha = forkGit("git", "merge-base", "HEAD", "upstream/master")
+if (forkBaseSha.length() < 8) {
+	forkBaseSha = forkGit("git", "merge-base", "HEAD", "master")
+}
+forkBaseSha = forkBaseSha.length() >= 8 ? forkBaseSha.substring(0, 8) : ""
+def forkPin = ""
+if (forkBaseSha) {
+	def forkBaseEpoch = forkGit("git", "show", "-s", "--format=%ct", forkBaseSha)
+	forkPin = forkBaseEpoch.isLong()
+			? "+" + java.time.Instant.ofEpochSecond(forkBaseEpoch.toLong()).atZone(java.time.ZoneOffset.UTC)
+					.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd.HH-mm")) + ".g" + forkBaseSha
+			: "+g" + forkBaseSha
+}
 
 android {
 	signingConfigs {
@@ -80,10 +125,10 @@ android {
 		versionName "5.6.0"
 		versionName System.getenv("APK_VERSION")? System.getenv("APK_VERSION").toString(): versionName
 		versionName System.getenv("APK_VERSION_SUFFIX")? versionName + System.getenv("APK_VERSION_SUFFIX").toString(): versionName
-		// shiroikuma fork: per-build version tail (keep AFTER the upstream lines above so their
-		// literals track upstream on rebase; ours just multiply/append)
-		versionCode versionCode * 10000 + forkBuildNumber
-		versionName versionName + "+" + forkBuildTail
+		// shiroikuma fork: our version (keep AFTER the upstream lines above so their literals
+		// track upstream on rebase): the name is upstream's + pin + counter, the code is our own
+		versionCode forkVersionCode
+		versionName versionName + forkPin + "+" + forkBuildTail
 	}
 
 	lintOptions {
@@ -335,7 +380,7 @@ afterEvaluate {
 // root gradle.properties so the next build is the next +N. See .claude/skills/build-apk.
 tasks.register('buildApk') {
 	group = 'build'
-	description = 'Build the signed release APK, copy it to ~/tmp, and bump BUILD_NUMBER for next time.'
+	description = 'Raise BUILD_NUMBER and FORK_VERSION_CODE, build the signed release APK and copy it to ~/tmp.'
 	dependsOn 'assembleAndroidFullOpenglArm64Release'
 	doLast {
 		def versionNameNow = android.defaultConfig.versionName
@@ -349,12 +394,12 @@ tasks.register('buildApk') {
 			throw new GradleException("No APK found in ${outputDir}")
 		}
 		def targetFile = new File(targetDir, apkName)
-		java.nio.file.Files.copy(apk.toPath(), targetFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+		// a build never overwrites an older one
+		if (targetFile.exists()) {
+			throw new GradleException("${targetFile.absolutePath} exists already — a build never overwrites an older one")
+		}
+		java.nio.file.Files.copy(apk.toPath(), targetFile.toPath())
 		println("\033[1;36m>>> ${targetFile.absolutePath}\033[0m")
 		println("\033[1;36m>>> versionCode ${versionCodeNow}\033[0m")
-		// Auto-increment BUILD_NUMBER for the next build.
-		def propsFile = rootProject.file("gradle.properties")
-		def currentBuildNumber = forkBuildNumber
-		propsFile.text = propsFile.text.replace("BUILD_NUMBER=${currentBuildNumber}", "BUILD_NUMBER=${currentBuildNumber + 1}")
 	}
 }
