@@ -10,7 +10,7 @@ A fork of [OsmAnd](https://github.com/osmandapp/OsmAnd) with **major additions**
 
 Installs **side-by-side** with the official OsmAnd (app id `shiroikuma.chizu`).
 
-**📥 Latest release: [`5.6.0+011`](https://github.com/ShiroiKuma0/shiroikuma-chizu/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-chizu/releases)
+**📥 Latest release: [`5.6.0+2026-11-22.20-56.g6b00e99f+013`](https://github.com/ShiroiKuma0/shiroikuma-chizu/releases/latest)** — [all releases & APK downloads »](https://github.com/ShiroiKuma0/shiroikuma-chizu/releases)
 
 </div>
 
@@ -94,6 +94,11 @@ The switch sits in the Export / Import section and now ships **on**: a phone tha
 A sister app ([白い熊 自由作業盤](https://github.com/ShiroiKuma0/shiroikuma-jiyusagyoban)) pulls a recorded walk off a HUAWEI Band 11 Pro and hands over the GPX; 地図 files it as a track and can hand back **two rendered pictures of it** — a thumbnail for the grid and a large map for the detail view — without ever coming to the foreground. The hand-over needs no directory the two apps share: the walk arrives as a content URI, each picture is written into a URI the caller provides, and a request that names none is an ordinary one that files and measures the walk and draws nothing. The route is stroked over the real offline map by the legacy rasterizer, which needs no map on screen, and it is drawn to be **read**: a casing under every line chosen by luminance, so the yellow survives the palest day-style ground; a filled dot at the start and its inverse at the finish, so direction is clear at 480 pixels; a zoom fitted to the walk with air around it; and each size rendered at its own zoom rather than one image shrunk, because map labels turn to mush when they are downscaled. The reply says plainly whether real streets were underneath, so a walk in a region you have not downloaded is labelled as a missing map rather than looking like a failed render, and it carries 地図's **own** measurements of the route — distance, span, moving time, climb, speeds — as a second opinion beside the band's. One more action opens any walk on the map, framed.
 
 A companion action renders the **area** instead of the walk: hand it a block of standard Web Mercator tiles — `z/x/y` and a size, never a bounding box — and it returns exactly that block as a PNG, with nothing drawn on it and nothing filed here. Because the request is in tiles, both apps derive the same extent from the same published definition and neither has to remember a framing the other chose, so the sister app can cache one cutout per neighbourhood and stroke every walk that fits inside it itself. A hundred walks around the same few streets then cost one map instead of a hundred near-identical pictures, and 地図's own list of tracks stays for the walks 白い熊 actually chose to keep in it.
+
+---
+
+## 📸 A screenshot of the map leads back to the spot
+When [白い熊 自由作業盤](https://github.com/ShiroiKuma0/shiroikuma-jiyusagyoban) takes a screenshot, it asks the app in front what it shows. 地図 answers with a `geo:` link — the point whose menu is open, with its name, or else the middle of the visible map, at the zoom on the screen — and the picture keeps that link. It answers only while a map is actually on the screen, to the same verified caller as the backup door, and tells neither where you are nor where you are going. Opening the link shows the same view again: unlike stock OsmAnd, which reads the zoom of a `geo:` link and then ignores it, 地図 opens the place at the zoom the link names.
 
 ---
 

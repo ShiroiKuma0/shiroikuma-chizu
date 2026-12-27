@@ -1,10 +1,19 @@
 # Changelog — 白い熊 地図
 
 Everything built on top of stock OsmAnd (`upstream/master`). Up to 5.6.0+011 the version is
-`<upstream version>+<fork build>`; from the next build on it carries the upstream commit the fork
+`<upstream version>+<fork build>`; from the build after it on it carries the upstream commit the fork
 sits on: `<upstream version>+<date>.<HH-MM>.g<sha>+<fork build>` (committer time in UTC).
 
 ## Unreleased
+
+### 白い熊 地図
+
+### Upstream OsmAnd
+
+## 5.6.0+2026-11-22.20-56.g6b00e99f+013 — 2026-12-27
+
+Built on **OsmAnd 5.6.0** (`master` at `6b00e99fc1`), as 5.6.0+011. Covers the builds +012 and +013;
++012 only proved the new version form and was not released by itself.
 
 ### 白い熊 地図
 
