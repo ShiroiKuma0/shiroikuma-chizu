@@ -1,7 +1,7 @@
 import csv, sys, collections, statistics, glob, os
 # usage: speeds.py <dir with chizu-roads_*.tsv and chizu-drive_*.txt> [ChizuSpeeds.java]
 rows = {}
-src = open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../OsmAnd/src/net/osmand/plus/chizu/ChizuSpeeds.java')).read()
+src = open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../OsmAnd/src/net/osmand/plus/chizu/ChizuSpeeds.java')).read()
 import re
 H = {'MOTORWAY':['motorway'],'TRUNK':['trunk'],'PRIMARY':['primary'],'SECONDARY':['secondary'],'TERTIARY':['tertiary'],
      'UNCLASSIFIED':['unclassified'],'RESIDENTIAL':['residential'],'LIVING':['living_street'],'SERVICE':['service'],

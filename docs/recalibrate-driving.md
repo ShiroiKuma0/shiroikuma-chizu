@@ -1,9 +1,8 @@
----
-name: recalibrate-driving
-description: Recalibrate 白い熊 地図's routing to how 白い熊 actually drives — rerun the statistics on every drive logged so far and propose updates to the my-speeds table (ChizuSpeeds rows), the time lost at a traffic light and the time lost at a turn. Use whenever 白い熊 says "recalibrate-driving", "/recalibrate-driving", "recalibrate my speeds", "rerun the driving stats", "update my-speeds from my drives", or asks whether the speed table, traffic light time or turn time still fit the driving.
----
+# Recalibrating the routing to the driving
 
-# recalibrate-driving
+A procedure, not a skill: carry it out when 白い熊 asks to recalibrate the speeds, to rerun the driving
+statistics, or whether the speed table, the traffic light time or the turn time still fit the driving.
+The tools are `tools/chizu/speeds.py`, `tools/chizu/calib.sh` and `tools/chizu/Calib.java`.
 
 Fits the routing's time model to 白い熊's own driving, from the drive logs the phone keeps. The result
 is a **proposal** — a table of rows with what was driven and a recommended value — that 白い熊 OKs or
@@ -37,7 +36,7 @@ use at each drive (`mine_kmh`).
 
 ## Steps
 
-1. **Pull the new logs** (adb unsandboxed, USB first, per the global delivery chain), adding to what is
+1. **Pull the new logs** (adb unsandboxed, by the chain of the global adb-check skill), adding to what is
    kept — never deleting older days:
    ```bash
    R=$(git rev-parse --show-toplevel); D=$R/.scratch/drive-data
@@ -49,7 +48,7 @@ use at each drive (`mine_kmh`).
 
 2. **Speeds per road type and limit:**
    ```bash
-   python3 -I $R/.claude/skills/recalibrate-driving/speeds.py $D/logs $R/OsmAnd/src/net/osmand/plus/chizu/ChizuSpeeds.java | column -t -s $'\t'
+   python3 -I $R/tools/chizu/speeds.py $D/logs $R/OsmAnd/src/net/osmand/plus/chizu/ChizuSpeeds.java | column -t -s $'\t'
    ```
    Columns: the row it falls in (`None` = a limit between rows), OsmAnd's speed, 白い熊's value at the
    time, free-flowing sections only (green or grey traffic, not short, ≥ 50 m): count, km, average,
@@ -59,7 +58,7 @@ use at each drive (`mine_kmh`).
 
 3. **Traffic lights and turns:**
    ```bash
-   $R/.claude/skills/recalibrate-driving/calib.sh                  # -Dqueues=true counts the queue before a light too
+   $R/tools/chizu/calib.sh                  # -Dqueues=true counts the queue before a light too
    ```
    (If the OsmAnd-java jar is missing, any `./gradlew buildApk` builds it.) The tool matches the car
    fixes to roads, finds the traffic-signal nodes on them, and at each junction passed measures the time
@@ -89,7 +88,7 @@ use at each drive (`mine_kmh`).
      value; any row stays changeable afterwards;
    - light / turn defaults (`getTrafficLightSeconds`, `getTurnSeconds`) if they change — note these are
      defaults only; a value 白い熊 set with the slider stays (write it in `migrate` too if it must change);
-   - then the normal build (build-apk skill) and delivery.
+   - then the normal build and delivery.
 
 ## History
 
