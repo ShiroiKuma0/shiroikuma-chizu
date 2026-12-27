@@ -56,6 +56,7 @@ import java.util.Set;
  * export   fd [items] → OK:&lt;job_id&gt;, then OK:&lt;bytes&gt;|&lt;human&gt;|&lt;n&gt; categories by broadcast
  * import   fd         → OK:&lt;job_id&gt;, then OK:&lt;n&gt; restored by broadcast
  * cancel   job_id     → OK:cancelled
+ * screen_state        → result OK, kind place, url geo:&lt;lat&gt;,&lt;lon&gt;?z=&lt;zoom&gt;, title — see {@link ChizuScreenState}
  * </pre>
  */
 public class ChizuAutomationProvider extends ContentProvider {
@@ -134,6 +135,8 @@ public class ChizuAutomationProvider extends ContentProvider {
 			case METHOD_CANCEL:
 				ChizuAutomationJobs.cancel(extras != null ? extras.getString(KEY_JOB_ID) : null);
 				return ok("OK:cancelled");
+			case ChizuScreenState.METHOD:
+				return ChizuScreenState.call(app);
 			default:
 				return fail("ERROR:unknown method: " + method);
 		}

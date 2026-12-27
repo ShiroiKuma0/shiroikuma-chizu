@@ -1074,7 +1074,9 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 
 				int zoom = settings.hasMapZoomToShow() ? settings.getMapZoomToShow() : ZOOM_LABEL_DISPLAY;
 				tb.setZoom(zoom);
-				while (!tb.containsLatLon(prevCenter.getLatitude(), prevCenter.getLongitude()) && tb.getZoom() > zoom - MAX_ZOOM_OUT_STEPS) {
+				// 白い熊 地図: a link that names its zoom is shown at that zoom, not up to two steps further out
+				boolean chizuExactZoom = net.osmand.plus.chizu.ChizuScreenState.takeExactZoomToShow();
+				while (!chizuExactZoom && !tb.containsLatLon(prevCenter.getLatitude(), prevCenter.getLongitude()) && tb.getZoom() > zoom - MAX_ZOOM_OUT_STEPS) {
 					tb.setZoom(tb.getZoom() - 1);
 				}
 				boolean containsPrevious = tb.containsLatLon(prevCenter.getLatitude(), prevCenter.getLongitude());

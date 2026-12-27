@@ -8,6 +8,16 @@ sits on: `<upstream version>+<date>.<HH-MM>.g<sha>+<fork build>` (committer time
 
 ### 白い熊 地図
 
+- **A screenshot of the map carries a link back to the spot.** New automation method `screen_state`
+  (provider `shiroikuma.chizu.automation`, the same caller check as the others): asked by 自由作業盤 at
+  the moment of its screenshot swipe, 地図 answers with `geo:<lat>,<lon>?z=<zoom>` — the point whose
+  menu is open, with its name as the title, or else the middle of the visible map. It answers only
+  while a map is on the screen; under settings, a list, a dialog or the menu the answer is an error,
+  which means “no link”. It reports neither the present position nor the route nor the search history.
+- **A `geo:` link opens at the zoom it names.** Stock OsmAnd reads the `z` of
+  `geo:<lat>,<lon>?z=<zoom>` and then opens the place at the map's last zoom, and up to two steps
+  further out when the app is already open elsewhere on the map. Now the place is shown at the
+  link's zoom; a link without a zoom behaves as before.
 - **The version names its upstream base.** The name is now
   `5.6.0+2026-11-22.20-56.g6b00e99f+NNN`: OsmAnd's version, the commit of OsmAnd's `master` the fork
   is built on (its committer date and time in UTC, and its hash), and the build counter. OsmAnd's

@@ -112,8 +112,11 @@ public class GeoIntentActivity extends OsmandListActivity {
 					if (!Algorithms.isEmpty(point.getLabel())) {
 						pd.setName(point.getLabel());
 					}
+					// 白い熊 地図: the zoom the link names, not the last zoom of the map (stock read it and dropped it)
+					boolean chizuZoomGiven = point.getZoom() != GeoParsedPoint.NO_ZOOM;
+					net.osmand.plus.chizu.ChizuScreenState.setExactZoomToShow(chizuZoomGiven);
 					settings.setMapLocationToShow(point.getLatitude(), point.getLongitude(),
-							settings.getLastKnownMapZoom(), pd);
+							chizuZoomGiven ? Math.max(1, Math.min(22, point.getZoom())) : settings.getLastKnownMapZoom(), pd);
 				} else {
 					Uri uri = intent.getData();
 					String searchString = point != null && point.isGeoAddress() ? point.getQuery() : uri.toString();
