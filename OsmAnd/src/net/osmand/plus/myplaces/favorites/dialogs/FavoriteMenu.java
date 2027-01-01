@@ -29,6 +29,7 @@ import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.helpers.TargetPoint;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.mapcontextmenu.editors.FavoriteAppearanceFragment;
@@ -788,7 +789,7 @@ public class FavoriteMenu {
 	}
 
 	private void importFavourites(@NonNull Fragment fragment) {
-		Intent intent = ImportHelper.getImportFileIntent();
+		Intent intent = ChizuFiles.favorites(ImportHelper.getImportFileIntent());
 		AndroidUtils.startActivityForResultIfSafe(fragment, intent, IMPORT_FAVOURITES_REQUEST);
 	}
 

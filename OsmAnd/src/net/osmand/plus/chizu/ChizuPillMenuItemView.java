@@ -111,8 +111,10 @@ public class ChizuPillMenuItemView extends ListMenuItemView {
 		boolean destructive = pill && ChizuMenuPills.isDestructive(context, item.getTitle());
 
 		int color = destructive ? ChizuMenuPills.warning(context) : ChizuMenuPills.accent(context);
+		int frame = destructive ? color : ChizuMenuPills.frame(context);
 		int iconColor = ChizuMenuPills.iconColor(context, item.getTitle(), destructive);
 		if (!item.isEnabled()) {
+			frame = ColorUtils.setAlphaComponent(frame, ChizuMenuPills.DISABLED_ALPHA);
 			color = ColorUtils.setAlphaComponent(color, ChizuMenuPills.DISABLED_ALPHA);
 			iconColor = ColorUtils.setAlphaComponent(iconColor, ChizuMenuPills.DISABLED_ALPHA);
 		}
@@ -127,13 +129,13 @@ public class ChizuPillMenuItemView extends ListMenuItemView {
 			lp.setMargins(h, v, h, v);
 			content.setLayoutParams(lp);
 		}
-		content.setBackground(pill ? pill(color) : null);
+		content.setBackground(pill ? pill(frame) : null);
 		// the switch of a row that toggles ends where the pills end
 		content.setPaddingRelative(padStart, padTop, checkable ? 0 : padEnd, padBottom);
 		title.setTextColor(color);
 
 		if (arrow != null) {
-			boolean opens = pill && (item.hasSubMenu() || ChizuMenuPills.opens(item.getTitle()));
+			boolean opens = pill && (item.hasSubMenu() || ChizuMenuPills.opens(getContext(), item.getTitle()));
 			if (opens) {
 				Drawable chevron = ContextCompat.getDrawable(context, R.drawable.chizu_menu_chevron);
 				if (chevron != null) {
@@ -151,7 +153,7 @@ public class ChizuPillMenuItemView extends ListMenuItemView {
 				// a checkbox or a radio button: the outlined switch instead
 				if (child.getTag() == null) {
 					CompoundButton cb = (CompoundButton) child;
-					cb.setButtonDrawable(new ChizuMenuPills.SwitchDrawable(ChizuMenuPills.accent(context),
+					cb.setButtonDrawable(new ChizuMenuPills.SwitchDrawable(ChizuRoles.color(context, "switch_on"),
 							ChizuMenuPills.switchOff(context), dp(44), dp(24), dp(2)));
 					cb.setBackground(null);
 					ViewGroup.MarginLayoutParams clp = (ViewGroup.MarginLayoutParams) cb.getLayoutParams();

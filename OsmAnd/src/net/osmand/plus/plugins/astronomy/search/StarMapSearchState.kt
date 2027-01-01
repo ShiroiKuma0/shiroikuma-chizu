@@ -59,19 +59,8 @@ internal enum class StarMapSearchQuickPresetType {
 			else -> null
 		}
 
-	val opensInBrowseMode: Boolean
-		get() = this != NONE
-
 	val isMyData: Boolean
-		get() = myDataTabIndex != null
-
-	val myDataTabIndex: Int?
-		get() = when (this) {
-			MY_DATA_FAVORITES -> 0
-			MY_DATA_DAILY_PATH -> 1
-			MY_DATA_DIRECTIONS -> 2
-			else -> null
-		}
+		get() = this == MY_DATA_FAVORITES || this == MY_DATA_DAILY_PATH || this == MY_DATA_DIRECTIONS
 
 	fun matches(entry: StarMapSearchEntry, catalogWid: String?): Boolean {
 		return when (this) {
@@ -119,7 +108,8 @@ internal data class StarMapSearchStateSnapshot(
 	val nakedEyeOnly: Boolean,
 	val quickPresetType: StarMapSearchQuickPresetType,
 	val quickPresetCatalogWid: String?,
-	val selectedCategories: Set<StarMapSearchCategoryFilter>
+	val selectedCategories: Set<StarMapSearchCategoryFilter>,
+	val myData: StarMapSearchQuickPresetType? = null
 ) {
 
 	fun filterAndSort(
@@ -135,6 +125,7 @@ internal data class StarMapSearchStateSnapshot(
 
 		for (entry in preparedEntries) {
 			if (!matchesQuickPreset(entry)) continue
+			if (myData != null && !myData.matches(entry, null)) continue
 			if (queryLower.isNotEmpty() && !matchesQuery(entry, queryLower)) continue
 			if (!matchesTypeFilter(entry, visibleTonightProvider)) continue
 			if (nakedEyeOnly && entry.magnitude > 6.0f) continue
@@ -206,6 +197,7 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 		private const val KEY_CATEGORIES = "categories"
 		private const val KEY_QUICK_PRESET = "quick_preset"
 		private const val KEY_QUICK_CATALOG = "quick_catalog"
+		private const val KEY_MY_DATA = "chizu_my_data"
 		private const val KEY_RECENT_CHIPS = "recent_chips"
 		private const val KEY_RECENT_CHIP_LABELS = "recent_chip_labels"
 		private const val KEY_RECENT_CHIP_IDS = "recent_chip_ids"
@@ -219,6 +211,8 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 	var quickPresetType: StarMapSearchQuickPresetType = StarMapSearchQuickPresetType.NONE
 	var quickPresetCatalogWid: String? = null
 	val selectedCategories = linkedSetOf(StarMapSearchCategoryFilter.ALL)
+	/** 白い熊 地図 5.6.0+016: favourites, daily path or directions — a filter of any list, not a list of its own. */
+	var myData: StarMapSearchQuickPresetType? = null
 	val recentChips = mutableListOf<StarMapRecentChip>()
 
 	init {
@@ -233,6 +227,7 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 		outState.putStringArrayList(KEY_CATEGORIES, ArrayList(selectedCategories.map { it.name }))
 		outState.putString(KEY_QUICK_PRESET, quickPresetType.name)
 		outState.putString(KEY_QUICK_CATALOG, quickPresetCatalogWid)
+		outState.putString(KEY_MY_DATA, myData?.name)
 		outState.putStringArrayList(KEY_RECENT_CHIP_LABELS, ArrayList(recentChips.map { it.label }))
 		outState.putStringArrayList(KEY_RECENT_CHIP_IDS, ArrayList(recentChips.map { it.objectId.orEmpty() }))
 	}
@@ -253,6 +248,9 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 			runCatching { StarMapSearchQuickPresetType.valueOf(it) }.getOrNull()
 		} ?: StarMapSearchQuickPresetType.NONE
 		quickPresetCatalogWid = savedInstanceState.getString(KEY_QUICK_CATALOG)
+		myData = savedInstanceState.getString(KEY_MY_DATA)?.let {
+			runCatching { StarMapSearchQuickPresetType.valueOf(it) }.getOrNull()
+		}
 
 		selectedCategories.clear()
 		savedInstanceState.getStringArrayList(KEY_CATEGORIES)
@@ -288,37 +286,44 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 		}
 	}
 
-	fun selectQuickPreset(quickPresetType: StarMapSearchQuickPresetType, catalogWid: String?) {
-		this.quickPresetType = quickPresetType
-		quickPresetCatalogWid = catalogWid
-		query = ""
-		if (quickPresetType.isMyData) {
-			sortMode = defaultSortModeForPreset(quickPresetType)
-		}
-	}
-
+	/**
+	 * 白い熊 地図 5.6.0+016: every row of the first page opens the same list. A category, “my data” and
+	 * “watch now” come as filters that are on and can be taken off; only the catalogues, and one catalogue,
+	 * are lists of their own.
+	 */
 	fun prepareForExploreEntry(quickPresetType: StarMapSearchQuickPresetType, catalogWid: String?) {
-		query = ""
-		sortMode = defaultSortModeForPreset(quickPresetType)
-		typeFilter = if (quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW) {
-			StarMapSearchTypeFilter.VISIBLE_TONIGHT
-		} else {
-			StarMapSearchTypeFilter.SHOW_ALL
+		reset()
+		when {
+			quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW -> {
+				typeFilter = StarMapSearchTypeFilter.VISIBLE_TONIGHT
+				sortMode = StarMapSearchSortMode.BRIGHTEST_FIRST
+			}
+			quickPresetType.isMyData -> myData = quickPresetType
+			quickPresetType.categoryPreset != null -> selectCategory(quickPresetType.categoryPreset)
+			else -> {
+				this.quickPresetType = quickPresetType
+				quickPresetCatalogWid = catalogWid
+			}
 		}
-		nakedEyeOnly = false
-		this.quickPresetType = quickPresetType
-		quickPresetCatalogWid = catalogWid
-		selectedCategories.clear()
-		selectedCategories.add(categoryPreset() ?: StarMapSearchCategoryFilter.ALL)
 	}
 
-	fun shouldOpenInBrowseMode(): Boolean = quickPresetType.opensInBrowseMode
+	/** One kind, or null for all of them. */
+	fun selectCategory(category: StarMapSearchCategoryFilter?) {
+		selectedCategories.clear()
+		selectedCategories.add(category ?: StarMapSearchCategoryFilter.ALL)
+	}
 
-	fun hasBrowseContext(): Boolean = quickPresetType != StarMapSearchQuickPresetType.NONE
+	/** The filters and the order go; the text and the list one is in stay. */
+	fun clearFilters() {
+		sortMode = StarMapSearchSortMode.NAME_ASC
+		typeFilter = StarMapSearchTypeFilter.SHOW_ALL
+		nakedEyeOnly = false
+		myData = null
+		selectCategory(null)
+	}
 
-	fun isCategoryPreset(): Boolean = quickPresetType.categoryPreset != null
-
-	fun categoryPreset(): StarMapSearchCategoryFilter? = quickPresetType.categoryPreset
+	fun categoryPreset(): StarMapSearchCategoryFilter? =
+		selectedCategories.singleOrNull()?.takeIf { it != StarMapSearchCategoryFilter.ALL }
 
 	fun snapshot(): StarMapSearchStateSnapshot {
 		return StarMapSearchStateSnapshot(
@@ -328,7 +333,8 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 			nakedEyeOnly = nakedEyeOnly,
 			quickPresetType = quickPresetType,
 			quickPresetCatalogWid = quickPresetCatalogWid,
-			selectedCategories = selectedCategories.toSet()
+			selectedCategories = selectedCategories.toSet(),
+			myData = myData
 		)
 	}
 
@@ -348,43 +354,11 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 		)
 	}
 
-	fun calculateFilterCount(): Int {
-		var count = 0
-		if (
-			quickPresetType != StarMapSearchQuickPresetType.NONE &&
-			quickPresetType != StarMapSearchQuickPresetType.CATALOGS &&
-			quickPresetType != StarMapSearchQuickPresetType.WATCH_NOW &&
-			quickPresetType.categoryPreset == null
-		) {
-			count++
-		}
-		val defaultTypeFilter = if (quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW) {
-			StarMapSearchTypeFilter.VISIBLE_TONIGHT
-		} else {
-			StarMapSearchTypeFilter.SHOW_ALL
-		}
-		if (typeFilter != defaultTypeFilter) count++
-		if (nakedEyeOnly) count++
-		if (selectedCategories.any { it != StarMapSearchCategoryFilter.ALL }) count++
-		return count
-	}
-
 	fun reset() {
 		query = ""
-		sortMode = StarMapSearchSortMode.NAME_ASC
-		typeFilter = StarMapSearchTypeFilter.SHOW_ALL
-		nakedEyeOnly = false
 		quickPresetType = StarMapSearchQuickPresetType.NONE
 		quickPresetCatalogWid = null
-		selectedCategories.clear()
-		selectedCategories.add(StarMapSearchCategoryFilter.ALL)
-	}
-
-	private fun defaultSortModeForPreset(quickPresetType: StarMapSearchQuickPresetType): StarMapSearchSortMode {
-		return when {
-			quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW -> StarMapSearchSortMode.BRIGHTEST_FIRST
-			else -> StarMapSearchSortMode.NAME_ASC
-		}
+		clearFilters()
 	}
 
 	fun addRecentChip(label: String, objectId: String) {
@@ -402,24 +376,6 @@ internal class StarMapSearchState(savedInstanceState: Bundle? = null) {
 	fun replaceRecentChips(chips: List<StarMapRecentChip>) {
 		recentChips.clear()
 		recentChips.addAll(chips.take(MAX_RECENT_CHIPS))
-	}
-
-	fun toggleCategoryFilter(categoryFilter: StarMapSearchCategoryFilter) {
-		if (categoryFilter == StarMapSearchCategoryFilter.ALL) {
-			selectedCategories.clear()
-			selectedCategories.add(StarMapSearchCategoryFilter.ALL)
-			return
-		}
-
-		selectedCategories.remove(StarMapSearchCategoryFilter.ALL)
-		if (selectedCategories.contains(categoryFilter)) {
-			selectedCategories.remove(categoryFilter)
-		} else {
-			selectedCategories.add(categoryFilter)
-		}
-		if (selectedCategories.isEmpty()) {
-			selectedCategories.add(StarMapSearchCategoryFilter.ALL)
-		}
 	}
 }
 

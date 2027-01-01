@@ -537,6 +537,7 @@ public class ConfigureWidgetsFragment extends BaseFullScreenFragment implements 
 			if (tab != null) {
 				tab.setTag(panel);
 				tab.setIcon(panel.getIconId(AndroidUtils.isLayoutRtl(app), layoutMode));
+				tab.setText(panel.getTitleId(AndroidUtils.isLayoutRtl(app))); // 白い熊 地図: a tab carries its name
 			}
 		}
 

@@ -11,7 +11,7 @@
 	<!-- prior-selected colors, one-click -->
 	<LinearLayout
 		android:id="@+id/chizu_recent_row"
-		android:layout_width="wrap_content"
+		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:orientation="horizontal"
 		android:layout_marginBottom="8dp" />
@@ -35,8 +35,13 @@
 			android:layout_height="match_parent"
 			android:layout_weight="1" />
 
-		<TextView
+		<EditText
 			android:id="@+id/chizu_hex_value"
+			android:background="@null"
+			android:inputType="textCapCharacters|textNoSuggestions"
+			android:maxLength="9"
+			android:paddingTop="0dp"
+			android:paddingBottom="0dp"
 			android:layout_width="wrap_content"
 			android:layout_height="match_parent"
 			android:gravity="center"

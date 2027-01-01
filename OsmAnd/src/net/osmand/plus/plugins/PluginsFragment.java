@@ -237,7 +237,7 @@ public class PluginsFragment extends BaseFullScreenFragment implements PluginSta
 			});
 		}
 
-		optionsMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, view);
 	}
 
 	private void showDeletePluginDialog(CustomOsmandPlugin plugin) {

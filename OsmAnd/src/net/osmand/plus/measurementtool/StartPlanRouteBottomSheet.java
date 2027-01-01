@@ -25,6 +25,7 @@ import net.osmand.plus.base.bottomsheetmenu.BaseBottomSheetItem;
 import net.osmand.plus.base.bottomsheetmenu.BottomSheetItemWithDescription;
 import net.osmand.plus.base.bottomsheetmenu.simpleitems.DividerItem;
 import net.osmand.plus.base.bottomsheetmenu.simpleitems.TitleItem;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.importfiles.GpxImportListener;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.track.GpxTrackAdapter;
@@ -124,7 +125,7 @@ public class StartPlanRouteBottomSheet extends BottomSheetBehaviourDialogFragmen
 	}
 
 	private void importTrack() {
-		Intent intent = ImportHelper.getImportFileIntent();
+		Intent intent = ChizuFiles.tracks(ImportHelper.getImportFileIntent());
 		AndroidUtils.startActivityForResultIfSafe(this, intent, OPEN_GPX_DOCUMENT_REQUEST);
 	}
 

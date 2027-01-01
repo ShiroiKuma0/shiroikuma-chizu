@@ -53,7 +53,7 @@ public abstract class AbstractBaseMenuProvider implements MenuProvider {
 		MenuCompat.setGroupDividerEnabled(menu, true);
 
 		onCreateMenu(menu, new MenuInflater(view.getContext()));
-		popupMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(popupMenu, view);
 	}
 
 	public void setIconColorId(@ColorRes int iconColorId) {

@@ -48,7 +48,7 @@ public class WikipediaOptionsBottomSheetDialogFragment extends MenuBottomSheetDi
 							return true;
 						});
 					}
-					popup.show();
+					net.osmand.plus.chizu.ChizuMenuPills.show(popup, v);
 				})
 				.create();
 		items.add(showImagesItem);

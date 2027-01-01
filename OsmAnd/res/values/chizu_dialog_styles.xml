@@ -23,7 +23,7 @@
         <!-- shiroikuma fork +107: pill buttons on every stock dialog, see ChizuViewInflater -->
         <item name="viewInflaterClass">net.osmand.plus.chizu.ChizuViewInflater</item>
         <!-- shiroikuma fork +107: the rows of a dialog's choice list in the text colour, not Material's white -->
-        <item name="textColorAlertDialogListItem">@color/text_color_primary_dark</item>
+        <item name="textColorAlertDialogListItem">@color/chizu_dialog_text</item>
 		<item name="android:windowBackground">@drawable/chizu_dialog_background</item>
 		<!--
 			A dialog's own title and message are not painted by the fork's colour overrides: those
@@ -31,8 +31,8 @@
 			from the theme instead. Without these the "What's new" dialog came up with upstream's
 			near-white text on our black panel (白い熊, 2026-09-10).
 		-->
-		<item name="android:textColorPrimary">@color/text_color_primary_dark</item>
-		<item name="android:textColorSecondary">@color/text_color_secondary_dark</item>
+		<item name="android:textColorPrimary">@color/chizu_dialog_text</item>
+		<item name="android:textColorSecondary">@color/chizu_dialog_note</item>
 		<item name="buttonBarNegativeButtonStyle">@style/DialogButtonStyleDark</item>
 		<item name="buttonBarPositiveButtonStyle">@style/DialogButtonStyleDark</item>
 		<item name="buttonBarNeutralButtonStyle">@style/DialogButtonStyleDark</item>
@@ -42,10 +42,10 @@
         <!-- shiroikuma fork +107: pill buttons on every stock dialog, see ChizuViewInflater -->
         <item name="viewInflaterClass">net.osmand.plus.chizu.ChizuViewInflater</item>
         <!-- shiroikuma fork +107: the rows of a dialog's choice list in the text colour, not Material's white -->
-        <item name="textColorAlertDialogListItem">@color/text_color_primary_light</item>
+        <item name="textColorAlertDialogListItem">@color/chizu_dialog_text</item>
 		<item name="android:windowBackground">@drawable/chizu_dialog_background_light</item>
-		<item name="android:textColorPrimary">@color/text_color_primary_light</item>
-		<item name="android:textColorSecondary">@color/text_color_secondary_light</item>
+		<item name="android:textColorPrimary">@color/chizu_dialog_text</item>
+		<item name="android:textColorSecondary">@color/chizu_dialog_note</item>
 		<item name="buttonBarNegativeButtonStyle">@style/DialogButtonStyleLight</item>
 		<item name="buttonBarPositiveButtonStyle">@style/DialogButtonStyleLight</item>
 		<item name="buttonBarNeutralButtonStyle">@style/DialogButtonStyleLight</item>

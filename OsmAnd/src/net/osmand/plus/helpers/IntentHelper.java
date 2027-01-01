@@ -49,6 +49,7 @@ import net.osmand.plus.backup.ui.AuthorizeFragment;
 import net.osmand.plus.backup.ui.BackupAuthorizationFragment;
 import net.osmand.plus.backup.ui.BackupCloudFragment;
 import net.osmand.plus.backup.ui.LoginDialogType;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.chooseplan.ChoosePlanFragment;
 import net.osmand.plus.chooseplan.OsmAndFeature;
 import net.osmand.plus.configmap.tracks.PreselectedTabParams;
@@ -857,6 +858,7 @@ public class IntentHelper {
 				Intent createFileIntent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
 				createFileIntent.setType("*/*");
 				createFileIntent.putExtra(Intent.EXTRA_TITLE, fileToSave.getName());
+				ChizuFiles.asking(createFileIntent, R.string.chizu_files_what_save); // 白い熊 地図 +017
 
 				AndroidUtils.startActivityForResultIfSafe(mapActivity, createFileIntent, REQUEST_CODE_CREATE_FILE);
 			}

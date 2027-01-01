@@ -18,6 +18,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 
 import net.osmand.plus.R;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.helpers.AndroidUiHelper;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.mapcontextmenu.editors.SelectPointsCategoryBottomSheet.CategorySelectionListener;
@@ -152,7 +153,7 @@ public class FavoriteFoldersFragment extends BaseFavoriteListFragment
 
 			@Override
 			public void onEmptyStateClick() {
-				Intent intent = ImportHelper.getImportFileIntent();
+				Intent intent = ChizuFiles.favorites(ImportHelper.getImportFileIntent());
 				AndroidUtils.startActivityForResultIfSafe(FavoriteFoldersFragment.this, intent, IMPORT_FAVOURITES_REQUEST);
 			}
 		};

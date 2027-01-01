@@ -240,6 +240,7 @@ class WidgetsAppearanceFragment : BaseFullScreenFragment(), CopyAppModePrefsList
 			tabLayout.getTabAt(i)?.apply {
 				tag = panels[i]
 				setIcon(panels[i].getIconId(rtl, layoutMode))
+				setText(panels[i].getTitleId(rtl)) // 白い熊 地図: a tab carries its name
 			}
 		}
 

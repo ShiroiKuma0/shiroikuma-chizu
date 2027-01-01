@@ -26,6 +26,7 @@ import androidx.fragment.app.FragmentManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.download.DownloadActivity;
 import net.osmand.plus.download.local.BaseLocalItem;
 import net.osmand.plus.download.local.LocalGroup;
@@ -148,7 +149,7 @@ public class GroupMenuProvider implements MenuProvider {
 					.setTitleId(R.string.shared_string_import)
 					.setIcon(getContentIcon(R.drawable.ic_action_import))
 					.setOnClickListener(v -> {
-						Intent intent = ImportHelper.getImportFileIntent();
+						Intent intent = ChizuFiles.asking(ImportHelper.getImportFileIntent(), R.string.chizu_files_what_any);
 						AndroidUtils.startActivityForResultIfSafe(fragment, intent, IMPORT_FILE_REQUEST);
 					})
 					.showTopDivider(true)

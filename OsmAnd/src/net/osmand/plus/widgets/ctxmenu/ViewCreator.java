@@ -293,6 +293,9 @@ public class ViewCreator {
 				? iconsCache.getIcon(item.getIcon(), colorId)
 				: null;
 		if (drawable != null) {
+			if (!item.useNaturalIconColor()) {
+				drawable = net.osmand.plus.chizu.ChizuMenuPills.byRole(ctx, drawable, item.getTitle()); // 白い熊 地図
+			}
 			int paddingInPixels = (int) ctx.getResources().getDimension(R.dimen.bottom_sheet_icon_margin);
 			int drawableSizeInPixels = (int) ctx.getResources().getDimension(R.dimen.standard_icon_size);
 			drawable.setBounds(0, 0, drawableSizeInPixels, drawableSizeInPixels);
@@ -310,6 +313,9 @@ public class ViewCreator {
 				int colorId = ColorUtilities.getDefaultIconColorId(nightMode);
 				colorId = item.useNaturalIconColor() ? 0 : colorId;
 				drawable = iconsCache.getIcon(iconId, colorId);
+				if (!item.useNaturalIconColor()) {
+					drawable = net.osmand.plus.chizu.ChizuMenuPills.byRole(ctx, drawable, item.getTitle()); // 白い熊 地図
+				}
 			} else if (customControlsColor != null) {
 				drawable = iconsCache.getPaintedIcon(iconId, customControlsColor);
 			} else {

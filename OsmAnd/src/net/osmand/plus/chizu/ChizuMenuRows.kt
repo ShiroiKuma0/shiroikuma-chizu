@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 fun ChizuMenuRow(
 	pill: Boolean,
 	color: Color,
+	frameColor: Color,
 	enabled: Boolean,
 	opens: Boolean,
 	onClick: () -> Unit,
@@ -42,7 +43,7 @@ fun ChizuMenuRow(
 	text: @Composable () -> Unit
 ) {
 	val shape = RoundedCornerShape(50)
-	val frame = if (pill) Modifier.border(1.25.dp, color, shape).clip(shape) else Modifier
+	val frame = if (pill) Modifier.border(1.25.dp, frameColor, shape).clip(shape) else Modifier
 	Row(
 		modifier = Modifier
 			.fillMaxWidth()

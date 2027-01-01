@@ -12,7 +12,7 @@
 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
 	android:shape="rectangle">
-	<solid android:color="@color/card_and_list_background_dark" />
+	<solid android:color="@color/chizu_dialog_ground" />
 	<corners android:radius="@dimen/chizu_dialog_corner_radius" />
 	<stroke
 		android:width="@dimen/chizu_dialog_border_width"

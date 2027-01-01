@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import net.osmand.plus.R;
+
 import net.osmand.router.GeneralRouter;
 import net.osmand.router.GeneralRouter.RouteAttributeContext;
 import net.osmand.router.GeneralRouter.RouteAttributeEvalRule;
@@ -56,17 +58,41 @@ public final class ChizuSpeeds {
 			this.preset = preset;
 		}
 
+		/** “12. Tunnel, limit 70”, in the language of these resources. */
 		@NonNull
-		public String label() {
+		public String label(@NonNull android.content.res.Resources r) {
 			String l;
 			if (limits.length == 0) {
-				l = "No limit posted";
-			} else if (limits.length == 1) {
-				l = "Limit " + limits[0];
+				l = r.getString(tunnel ? R.string.chizu_speeds_tunnel_no_limit : R.string.chizu_speeds_no_limit);
 			} else {
-				l = "Limit " + limits[0] + "–" + limits[limits.length - 1];
+				String range = limits.length == 1 ? String.valueOf(limits[0]) : limits[0] + "–" + limits[limits.length - 1];
+				l = r.getString(tunnel ? R.string.chizu_speeds_tunnel_limit : R.string.chizu_speeds_limit, range);
 			}
-			return no + ". " + (tunnel ? "Tunnel, " + l.toLowerCase(java.util.Locale.US) : l);
+			return no + ". " + l;
+		}
+	}
+
+	/** The heading of a group; the group's own name stays the key. */
+	static int groupRes(@NonNull String group) {
+		switch (group) {
+			case "Motorway":
+				return R.string.chizu_speeds_g_motorway;
+			case "Trunk":
+				return R.string.chizu_speeds_g_trunk;
+			case "Primary":
+				return R.string.chizu_speeds_g_primary;
+			case "Secondary":
+				return R.string.chizu_speeds_g_secondary;
+			case "Tertiary":
+				return R.string.chizu_speeds_g_tertiary;
+			case "Unclassified":
+				return R.string.chizu_speeds_g_unclassified;
+			case "Residential":
+				return R.string.chizu_speeds_g_residential;
+			case "Ramps":
+				return R.string.chizu_speeds_g_ramps;
+			default:
+				return R.string.chizu_speeds_g_living;
 		}
 	}
 

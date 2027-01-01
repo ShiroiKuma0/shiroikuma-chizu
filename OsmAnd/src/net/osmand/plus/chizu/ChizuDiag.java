@@ -470,7 +470,7 @@ public final class ChizuDiag {
 		android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE)
 				.setType("text/plain")
 				.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
-				.putExtra(android.content.Intent.EXTRA_SUBJECT, "白い熊 地図 diagnostics")
+				.putExtra(android.content.Intent.EXTRA_SUBJECT, c.getString(R.string.chizu_diag_share_subject))
 				.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
 		return android.content.Intent.createChooser(send, null);
 	}
@@ -493,7 +493,7 @@ public final class ChizuDiag {
 	 */
 	@NonNull
 	public static String export(@NonNull Context c, @NonNull Uri tree) throws Exception {
-		DocumentFile root = DocumentFile.fromTreeUri(c, tree);
+		DocumentFile root = ChizuFiles.tree(c, tree);
 		if (root == null || !root.canWrite()) {
 			throw new IllegalStateException(c.getString(R.string.chizu_diag_export_not_writable));
 		}
@@ -503,7 +503,7 @@ public final class ChizuDiag {
 			throw new IllegalStateException(c.getString(R.string.chizu_diag_export_not_writable));
 		}
 		for (File f : files(c)) {
-			DocumentFile out = sub.createFile("application/octet-stream", f.getName());
+			DocumentFile out = ChizuFiles.create(sub, "application/octet-stream", f.getName());
 			if (out == null) {
 				throw new IllegalStateException(f.getName());
 			}

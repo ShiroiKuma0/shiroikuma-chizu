@@ -105,6 +105,13 @@ public class GpsFilterScreensAdapter extends PagerAdapter implements CustomTabPr
 		return app.getString(titleId);
 	}
 
+	/** 白い熊 地図 5.6.0+014: the tab bar draws its own tabs now, so the pager says which screen is shown. */
+	@Override
+	public void setPrimaryItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
+		super.setPrimaryItem(container, position, object);
+		currentPosition = position;
+	}
+
 	@Override
 	public void select(View tab) {
 		View parent = (View) tab.getParent();

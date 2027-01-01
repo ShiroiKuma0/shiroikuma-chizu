@@ -211,7 +211,7 @@ public class ChizuBackup {
 			return null;
 		}
 		try {
-			DocumentFile dir = DocumentFile.fromTreeUri(context, uri);
+			DocumentFile dir = ChizuFiles.tree(context, uri);
 			return dir != null && dir.isDirectory() ? dir : null;
 		} catch (Exception e) {
 			return null;
@@ -500,7 +500,7 @@ public class ChizuBackup {
 		@NonNull
 		@Override
 		public OutputStream open() throws IOException {
-			created = dir.createFile("application/zip", name);
+			created = ChizuFiles.create(dir, "application/zip", name);
 			if (created == null) {
 				throw new IOException("cannot create " + name);
 			}
@@ -532,6 +532,10 @@ public class ChizuBackup {
 		public String path() {
 			if (created == null) {
 				return name;
+			}
+			File plain = ChizuFiles.path(created.getUri());
+			if (plain != null) {
+				return plain.getAbsolutePath();
 			}
 			try {
 				String documentId = DocumentsContract.getDocumentId(created.getUri());

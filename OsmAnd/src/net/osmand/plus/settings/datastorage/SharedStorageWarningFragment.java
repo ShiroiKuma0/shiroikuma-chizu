@@ -27,6 +27,7 @@ import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.base.BaseFullScreenFragment;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.helpers.AndroidUiHelper;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.plus.settings.datastorage.DataStorageFragment.StorageSelectionListener;
@@ -273,7 +274,7 @@ public class SharedStorageWarningFragment extends BaseFullScreenFragment impleme
 		} else {
 			skipButton.setOnClickListener(v -> showSkipMigrationDialog());
 			rightButton.setOnClickListener(v -> {
-				Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+				Intent intent = ChizuFiles.asking(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), R.string.chizu_files_what_old_data);
 				AndroidUtils.startActivityForResultIfSafe(this, intent, FOLDER_ACCESS_REQUEST);
 			});
 			skipButton.setButtonType(DialogButtonType.SECONDARY);

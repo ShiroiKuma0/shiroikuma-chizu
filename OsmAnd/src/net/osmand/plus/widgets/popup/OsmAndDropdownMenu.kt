@@ -215,6 +215,7 @@ fun <T> OsmAndDropdownMenuContent(
 	// 白い熊 地図 +090: the black-yellow menu look, see ChizuMenuPills — its colours whatever the caller passed
 	val chizuContext = LocalContext.current
 	val chizuAccent = Color(net.osmand.plus.chizu.ChizuMenuPills.accent(chizuContext))
+	val chizuFrame = Color(net.osmand.plus.chizu.ChizuMenuPills.frame(chizuContext))
 	val chizuWarning = Color(net.osmand.plus.chizu.ChizuMenuPills.warning(chizuContext))
 	val chizuDivider = Color(net.osmand.plus.chizu.ChizuMenuPills.divider(chizuContext))
 	val chizuSwitchOff = Color(net.osmand.plus.chizu.ChizuMenuPills.switchOff(chizuContext))
@@ -229,7 +230,7 @@ fun <T> OsmAndDropdownMenuContent(
 		color = resolvedContainerColor,
 		tonalElevation = tonalElevation,
 		shadowElevation = shadowElevation,
-		border = BorderStroke(1.25.dp, chizuAccent) // +094: every menu has a yellow border
+		border = BorderStroke(1.25.dp, chizuFrame) // +094: every menu has a yellow border
 	) {
 		val scrollModifier = if (scrollState != null) Modifier.verticalScroll(scrollState) else Modifier
 		Column(
@@ -459,8 +460,10 @@ fun <T> OsmAndDropdownMenuContent(
 				net.osmand.plus.chizu.ChizuMenuRow(
 					pill = !chizuToggle,
 					color = chizuRowColor,
+					frameColor = if (option.isDestructive && !chizuToggle) chizuRowColor
+						else if (option.enabled) chizuFrame else chizuFrame.copy(alpha = 0.38f),
 					enabled = option.enabled,
-					opens = !chizuToggle && net.osmand.plus.chizu.ChizuMenuPills.opens(option.title),
+					opens = !chizuToggle && net.osmand.plus.chizu.ChizuMenuPills.opens(chizuContext, option.title),
 					onClick = { onOptionSelected(option.value) },
 					leading = chizuLeading,
 					trailing = chizuTrailing,

@@ -69,7 +69,7 @@ public class SimpleBottomSheetItem extends BaseBottomSheetItem {
 		super.inflate(context, container, nightMode);
 		iconView = view.findViewById(R.id.icon);
 		if (iconView != null) {
-			iconView.setImageDrawable(icon);
+			iconView.setImageDrawable(net.osmand.plus.chizu.ChizuMenuPills.byRole(context, icon, title)); // 白い熊 地図
 			iconView.setVisibility(iconHidden ? View.GONE : View.VISIBLE);
 		}
 		titleTv = view.findViewById(R.id.title);

@@ -33,6 +33,7 @@ import net.osmand.PlatformUtil;
 import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.OsmandActionBarActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.helpers.AndroidUiHelper;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.settings.bottomsheets.ChangeMediaStorageBottomSheet;
@@ -210,7 +211,7 @@ public class MediaStorageFragment extends BaseSettingsFragment implements MoveFi
 	}
 
 	private void openManualStoragePicker() {
-		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+		Intent intent = ChizuFiles.asking(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), R.string.chizu_files_what_media_directory);
 		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 				| Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
 		AndroidUtils.startActivityForResultIfSafe(this, intent, FOLDER_ACCESS_REQUEST);

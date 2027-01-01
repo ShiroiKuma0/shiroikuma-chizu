@@ -149,6 +149,24 @@ public final class ChizuRowIcons {
 		put(R.string.chizu_reset_all, R.drawable.ic_action_reset, Role.CONNECT);
 		put(R.string.chizu_reset_colors, R.drawable.ic_action_appearance, Role.CONNECT);
 		put(R.string.chizu_reset_order, R.drawable.ic_action_sort, Role.CONNECT);
+		put(R.string.chizu_fl_reset_order, R.drawable.ic_action_filter_dark, Role.CONNECT);
+		put(R.string.chizu_fl_reset_sizes, R.drawable.ic_action_reset, Role.CONNECT);
+		put(R.string.chizu_fl_m_frame_off, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_frame_on, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_glow, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_glow_strength, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_chip_height, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_chip_text, R.drawable.ic_action_text_dark, Role.VIEW);
+		put(R.string.chizu_fl_m_field_height, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_field_frame, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_bar_height, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_bar_chosen, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_bar_dim, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_bar_min, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_round_button, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_badge, R.drawable.ic_action_length, Role.VIEW);
+		put(R.string.chizu_fl_m_panel_frame, R.drawable.ic_action_appearance, Role.VIEW);
+		put(R.string.chizu_fl_m_panel_radius, R.drawable.ic_action_length, Role.VIEW);
 	}
 
 	private ChizuRowIcons() {

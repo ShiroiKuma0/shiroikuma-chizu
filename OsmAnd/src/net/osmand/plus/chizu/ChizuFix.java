@@ -45,7 +45,6 @@ public final class ChizuFix {
 
 	private static final long SAT_SHOWN_MS = 5000;
 	private static final long RECEIVER_FRESH_MS = 15_000;
-	private static final int ACCENT = 0xFFFFFF00;
 
 	private static Kind lastKind;
 	private static long satSinceMs;
@@ -87,6 +86,12 @@ public final class ChizuFix {
 				.getLong(KEY_LAST_SAT, 0);
 	}
 
+	/** On the map the wording follows the pills' own language switch; on a page, the app's language. */
+	@NonNull
+	private static String age(@NonNull android.content.Context c, int id, Object... values) {
+		return c instanceof OsmandApplication ? ChizuPills.text((OsmandApplication) c, id, values) : c.getString(id, values);
+	}
+
 	/** “12 min”, “2 h 10 min”, “3 d” — how long ago the last satellite fix was; null when never. */
 	@Nullable
 	public static String lastSatAge(@NonNull android.content.Context c) {
@@ -95,7 +100,9 @@ public final class ChizuFix {
 			return null;
 		}
 		long min = Math.max(0, (System.currentTimeMillis() - at) / 60_000);
-		return min < 60 ? min + " min" : min < 48 * 60 ? min / 60 + " h " + min % 60 + " min" : min / 1440 + " d";
+		return min < 60 ? age(c, R.string.chizu_age_minutes, min)
+				: min < 48 * 60 ? age(c, R.string.chizu_age_hours, min / 60, min % 60)
+				: age(c, R.string.chizu_age_days, min / 1440);
 	}
 
 	@NonNull
@@ -147,7 +154,7 @@ public final class ChizuFix {
 		Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 		p.setStyle(Paint.Style.STROKE);
 		float r = size / 2f;
-		p.setColor(Color.BLACK);
+		p.setColor(ChizuRoles.color(app, "mappill_ground"));
 		p.setStrokeWidth(8 * d);
 		c.drawCircle(r, r, r - 4.5f * d, p);
 		p.setColor(color);
@@ -265,7 +272,7 @@ public final class ChizuFix {
 		float pad = 6 * d;
 		float inner = Math.max(10 * d, width - 2 * pad);
 		Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-		text.setColor(ACCENT);
+		text.setColor(ChizuRoles.color(app, "mappill_text"));
 		text.setTextAlign(Paint.Align.CENTER);
 		float[] sizes = new float[rows.size()];
 		float h = pad;
@@ -283,13 +290,13 @@ public final class ChizuFix {
 		h += pad * 0.6f;
 		pill.set(left, top, left + width, top + h);
 		Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-		bg.setColor(Color.BLACK);
+		bg.setColor(ChizuRoles.color(app, "mappill_ground"));
 		float radius = 8 * d;
 		canvas.drawRoundRect(pill, radius, radius, bg);
 		Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
 		frame.setStyle(Paint.Style.STROKE);
 		frame.setStrokeWidth(1.25f * d);
-		frame.setColor(ACCENT);
+		frame.setColor(ChizuRoles.color(app, "mappill_frame"));
 		RectF edge = new RectF(pill);
 		edge.inset(frame.getStrokeWidth() / 2, frame.getStrokeWidth() / 2);
 		canvas.drawRoundRect(edge, radius, radius, frame);
@@ -324,7 +331,7 @@ public final class ChizuFix {
 		}
 		boolean two = lines[1] != null;
 		Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-		text.setColor(ACCENT);
+		text.setColor(ChizuRoles.color(app, "mappill_text"));
 		text.setTypeface(Typeface.DEFAULT_BOLD);
 		text.setTextAlign(Paint.Align.CENTER);
 		text.setTextSize(height * (two ? 0.34f : 0.42f));
@@ -336,12 +343,12 @@ public final class ChizuFix {
 		RectF r = new RectF(right - w, top, right, top + height);
 		float radius = height * 0.25f;
 		Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-		bg.setColor(Color.BLACK);
+		bg.setColor(ChizuRoles.color(app, "mappill_ground"));
 		canvas.drawRoundRect(r, radius, radius, bg);
 		Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
 		frame.setStyle(Paint.Style.STROKE);
 		frame.setStrokeWidth(Math.max(1.5f, height * 0.035f));
-		frame.setColor(ACCENT);
+		frame.setColor(ChizuRoles.color(app, "mappill_frame"));
 		float half = frame.getStrokeWidth() / 2;
 		r.inset(half, half);
 		canvas.drawRoundRect(r, radius, radius, frame);

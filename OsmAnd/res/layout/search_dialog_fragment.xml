@@ -126,38 +126,6 @@
                 android:visibility="gone"
                 tools:visibility="visible">
 
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="?attr/ctx_menu_info_divider"/>
-
-	                <LinearLayout
-	                    android:id="@+id/buttonToolbar"
-	                    android:layout_width="match_parent"
-	                    android:layout_height="wrap_content"
-	                    android:clickable="false"
-	                    android:gravity="center_vertical"
-	                    android:orientation="vertical"
-	                    android:paddingTop="@dimen/content_padding_small"
-	                    android:paddingBottom="@dimen/content_padding_small">
-
-						<net.osmand.plus.search.dialogs.ChipsLayout
-							android:id="@+id/search_result_filter_chips"
-							android:layout_width="match_parent"
-							android:layout_height="wrap_content"
-							tools:layout_height="36dp" />
-
-						<net.osmand.plus.search.dialogs.ChipsLayout
-							android:id="@+id/search_result_poi_types_chips"
-							android:layout_width="match_parent"
-							android:layout_height="wrap_content"
-							android:layout_marginTop="@dimen/content_padding_small"
-							android:visibility="gone"
-							tools:layout_height="36dp"
-							tools:visibility="visible" />
-
-                </LinearLayout>
-
 					<LinearLayout
 						android:id="@+id/advanced_coordinates_card"
 						android:layout_width="match_parent"

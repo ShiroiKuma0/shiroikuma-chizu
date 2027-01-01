@@ -160,8 +160,8 @@ public class ChizuRouteStatsStrip {
 		TextView view = new TextView(activity);
 		int pad = AndroidUtils.dpToPx(activity, 10);
 		view.setPadding(pad, AndroidUtils.dpToPx(activity, 5), pad, AndroidUtils.dpToPx(activity, 6));
-		view.setBackgroundColor(0xD9000000);
-		view.setTextColor(0xFFFFFF00);
+		view.setBackgroundColor(ChizuRoles.color(activity, "route_strip_ground"));
+		view.setTextColor(ChizuRoles.color(activity, "route_strip_text"));
 		view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
 		view.setGravity(Gravity.CENTER);
 		view.setMaxLines(2);

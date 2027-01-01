@@ -55,7 +55,7 @@ class PairedDevicesAdapter(
 			optionsMenu.dismiss()
 			true
 		}
-		optionsMenu.show()
+		net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, view)
 	}
 
 

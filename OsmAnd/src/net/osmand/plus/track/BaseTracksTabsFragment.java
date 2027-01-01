@@ -25,6 +25,7 @@ import androidx.viewpager.widget.ViewPager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.base.BaseFullScreenDialogFragment;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.configmap.tracks.SortByBottomSheet;
 import net.osmand.plus.configmap.tracks.TrackItemsContainer;
 import net.osmand.plus.configmap.tracks.TrackTab;
@@ -328,6 +329,7 @@ public abstract class BaseTracksTabsFragment extends BaseFullScreenDialogFragmen
 	public void importTracks() {
 		Intent intent = ImportHelper.getImportFileIntent();
 		intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+		ChizuFiles.tracks(intent); // 白い熊 地図 +017
 		AndroidUtils.startActivityForResultIfSafe(this, intent, IMPORT_FILE_REQUEST);
 	}
 

@@ -552,7 +552,7 @@ public class ItemViewHolder {
 			return true;
 		});
 
-		optionsMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, v);
 	}
 
 	protected void download(DownloadItem item, DownloadResourceGroup parentOptional) {

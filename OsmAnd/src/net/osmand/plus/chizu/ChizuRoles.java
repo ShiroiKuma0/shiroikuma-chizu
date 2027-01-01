@@ -77,7 +77,25 @@ public final class ChizuRoles {
 		return out;
 	}
 
-	private static int alpha(@ColorInt int color, float f) {
+	private static final java.util.Map<String, Role> BY_KEY = new java.util.HashMap<>();
+
+	static {
+		for (Role r : ChizuRoleTable.ALL) {
+			BY_KEY.put(r.key, r);
+		}
+	}
+
+	/** 5.6.0+014: the present colour of a role of the fork's own surfaces, by its key in the table. */
+	@ColorInt
+	public static int color(@NonNull Context c, @NonNull String key) {
+		Role r = BY_KEY.get(key);
+		if (r == null) {
+			throw new IllegalArgumentException("no such colour role: " + key);
+		}
+		return color(c, r);
+	}
+
+	static int alpha(@ColorInt int color, float f) {
 		return (color & 0x00FFFFFF) | (Math.max(0, Math.min(255, Math.round(f * 255f))) << 24);
 	}
 

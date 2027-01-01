@@ -164,6 +164,7 @@ final class FlyoverBanner {
 			v.setEnabled(false);
 			onCancel.run();
 		});
+		net.osmand.plus.chizu.ChizuPills.stylePill(cancel, false, false);
 		bar.addView(cancel);
 		bar.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
 				ViewGroup.LayoutParams.WRAP_CONTENT));

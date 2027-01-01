@@ -36,6 +36,7 @@ import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.base.BaseFullScreenFragment;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.configmap.tracks.PreselectedTabParams;
 import net.osmand.plus.configmap.tracks.SortByBottomSheet;
 import net.osmand.plus.configmap.tracks.TrackSortModesHelper;
@@ -52,6 +53,7 @@ import net.osmand.plus.myplaces.favorites.dialogs.FragmentStateHolder;
 import net.osmand.plus.myplaces.tracks.DialogClosedListener;
 import net.osmand.plus.myplaces.tracks.ItemsSelectionHelper.SelectionHelperProvider;
 import net.osmand.plus.myplaces.tracks.TrackFoldersHelper;
+import net.osmand.plus.myplaces.tracks.SearchMyPlacesTracksFragment;
 import net.osmand.plus.myplaces.tracks.TracksSearchFilter;
 import net.osmand.plus.myplaces.tracks.controller.OrganizeTracksByController;
 import net.osmand.plus.myplaces.tracks.controller.OrganizedTracksOptionsController;
@@ -528,6 +530,7 @@ public abstract class BaseTrackFolderFragment extends BaseFullScreenFragment imp
 	public void importTracks() {
 		Intent intent = ImportHelper.getImportFileIntent();
 		intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+		ChizuFiles.tracks(intent); // 白い熊 地図 +017
 		AndroidUtils.startActivityForResultIfSafe(this, intent, IMPORT_FILE_REQUEST);
 	}
 
@@ -736,7 +739,8 @@ public abstract class BaseTrackFolderFragment extends BaseFullScreenFragment imp
 		ArrayList<TrackItem> trackItems = new ArrayList<>(smartFolderHelper.getAllAvailableTrackItems());
 		TracksSearchFilter filter = new TracksSearchFilter(app, trackItems, folder.getFilters());
 		if (manager != null) {
-			TracksFilterFragment.Companion.showInstance(app, manager, this, filter, dialogClosedListener, folder, null);
+			// 白い熊 地図 5.6.0+016: in the search itself, its filters unfolded — no filter page of its own
+			SearchMyPlacesTracksFragment.showInstance(manager, this, false, isUsedOnMap(), folder, filter, dialogClosedListener, null);
 		}
 	}
 

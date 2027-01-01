@@ -201,6 +201,6 @@ public class DashWaypointsFragment extends DashLocationFragment {
 			deletePointConfirm(point, view);
 			return true;
 		});
-		optionsMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, view);
 	}
 }

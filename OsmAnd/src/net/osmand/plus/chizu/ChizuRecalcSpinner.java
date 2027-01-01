@@ -37,11 +37,11 @@ public final class ChizuRecalcSpinner extends Drawable {
 		float stroke = 3f * density;
 		track.setStyle(Paint.Style.STROKE);
 		track.setStrokeWidth(stroke + 2f * density);
-		track.setColor(0xCC000000);
+		track.setColor(ChizuRoles.color(host.getContext(), "recalc_track"));
 		arc.setStyle(Paint.Style.STROKE);
 		arc.setStrokeWidth(stroke);
 		arc.setStrokeCap(Paint.Cap.ROUND);
-		arc.setColor(0xFFFFFF00);
+		arc.setColor(ChizuRoles.color(host.getContext(), "recalc_arc"));
 		host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> place());
 		place();
 	}

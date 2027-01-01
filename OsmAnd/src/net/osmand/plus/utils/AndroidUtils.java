@@ -77,6 +77,7 @@ import net.osmand.osm.OsmRouteType;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.help.HelpArticleUtils;
 import net.osmand.plus.render.RenderingIcons;
 import net.osmand.plus.settings.backend.OsmandSettings;
@@ -279,6 +280,9 @@ public class AndroidUtils {
 	}
 
 	private static boolean updatePersistableUriPermission(@NonNull Context context, @NonNull Uri uri, int requiredFlags, boolean take) {
+		if ("file".equals(uri.getScheme())) {
+			return true; // 白い熊 地図 +017: a plain path from our own file dialog needs no grant
+		}
 		int modeFlags = requiredFlags & PERSISTABLE_URI_MODE_FLAGS;
 		if (modeFlags == 0) {
 			return false;
@@ -303,6 +307,9 @@ public class AndroidUtils {
 	public static boolean startActivityIfSafe(@NonNull Context context, @NonNull Intent intent, @Nullable Intent chooserIntent) {
 		try {
 			Intent selectedIntent = chooserIntent != null ? chooserIntent : intent;
+			if (net.osmand.plus.chizu.ChizuShare.takes(context, selectedIntent)) {
+				return true; // 白い熊 地図 5.6.0+014: a share opens our own dialog, never the system's sheet
+			}
 			if (!(context instanceof Activity)) {
 				selectedIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 			}
@@ -318,7 +325,7 @@ public class AndroidUtils {
 	public static boolean startActivityForResultIfSafe(@NonNull Activity activity,
 			@NonNull Intent intent, int requestCode) {
 		try {
-			activity.startActivityForResult(intent, requestCode);
+			activity.startActivityForResult(ChizuFiles.own(activity, intent), requestCode); // 白い熊 地図 +017: our own file dialog
 			return true;
 		} catch (ActivityNotFoundException e) {
 			LOG.error(e);
@@ -329,7 +336,8 @@ public class AndroidUtils {
 
 	public static void startActivityForResultIfSafe(@NonNull Fragment fragment, @NonNull Intent intent, int requestCode) {
 		try {
-			fragment.startActivityForResult(intent, requestCode);
+			Context context = fragment.getContext();
+			fragment.startActivityForResult(context == null ? intent : ChizuFiles.own(context, intent), requestCode); // 白い熊 地図 +017
 		} catch (ActivityNotFoundException e) {
 			LOG.error(e);
 			Context context = fragment.getContext();

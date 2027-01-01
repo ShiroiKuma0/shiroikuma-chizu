@@ -69,9 +69,6 @@ public class ChizuExim {
 	/** Resolution of the export progress bar (the message line carries the real numbers). */
 	private static final int PROGRESS_STEPS = 1000;
 
-	/** Warning red for the "no backup directory set" state (yellow once set). */
-	public static final int WARN_COLOR = 0xFFFF5252;
-
 	private final ChizuUiFragment fragment;
 	private final OsmandApplication app;
 
@@ -94,13 +91,13 @@ public class ChizuExim {
 		this.fragment = fragment;
 		this.app = app;
 		dirPicker = fragment.registerForActivityResult(
-				new ActivityResultContracts.OpenDocumentTree(), uri -> {
+				new ChizuFiles.OpenTree(R.string.chizu_files_what_backups), uri -> {
 					if (uri != null) {
 						onDirPicked(uri);
 					}
 				});
 		importPicker = fragment.registerForActivityResult(
-				new ActivityResultContracts.OpenDocument(), uri -> {
+				new ChizuFiles.OpenFile(R.string.chizu_files_what_backup, "zip", "osf"), uri -> {
 					if (uri != null) {
 						onImportFilePicked(uri);
 					}
@@ -362,13 +359,13 @@ public class ChizuExim {
 		Status status = queryStatus();
 		if (status.dirName == null) {
 			panelDirValue.setText(R.string.chizu_exim_dir_unset);
-			panelDirValue.setTextColor(WARN_COLOR);
+			panelDirValue.setTextColor(ChizuRoles.color(app, "warning_text"));
 		} else {
 			panelDirValue.setText(status.dirName);
 			panelDirValue.setTextColor(accent);
 		}
 		panelDirStatus.setText(status.message);
-		panelDirStatus.setTextColor(status.warn ? WARN_COLOR : accent);
+		panelDirStatus.setTextColor(status.warn ? ChizuRoles.color(app, "warning_text") : accent);
 	}
 
 	private void addPanelHeading(@NonNull LinearLayout list, @NonNull Context ctx,

@@ -14,7 +14,8 @@ open class FolderTrackFilter : ListTrackFilter {
 	override fun isTrackAccepted(trackItem: TrackItem): Boolean {
 		val trackItemPropertyValue = getTrackPropertyValue(trackItem)
 		for (item in selectedItems) {//***
-			if (trackItemPropertyValue.startsWith(item)) {
+			// 白い熊 地図: the directory itself or one inside it, not every name that begins alike
+			if (item.isEmpty() || trackItemPropertyValue == item || trackItemPropertyValue.startsWith("$item/")) {
 				return true
 			}
 		}

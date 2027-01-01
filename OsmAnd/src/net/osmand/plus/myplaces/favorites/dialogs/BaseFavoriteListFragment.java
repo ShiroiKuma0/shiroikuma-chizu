@@ -27,6 +27,7 @@ import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.OsmandActionBarActivity;
 import net.osmand.plus.base.BaseFullScreenFragment;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.mapcontextmenu.other.ShareMenu.NativeShareDialogBuilder;
 import net.osmand.plus.myplaces.MyPlacesActivity;
@@ -292,7 +293,7 @@ public abstract class BaseFavoriteListFragment extends BaseFullScreenFragment
 	}
 
 	protected void importFavourites() {
-		Intent intent = ImportHelper.getImportFileIntent();
+		Intent intent = ChizuFiles.favorites(ImportHelper.getImportFileIntent());
 		AndroidUtils.startActivityForResultIfSafe(this, intent, IMPORT_FAVOURITES_REQUEST);
 	}
 

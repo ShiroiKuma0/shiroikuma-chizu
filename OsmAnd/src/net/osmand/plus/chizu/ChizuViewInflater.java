@@ -49,8 +49,72 @@ public class ChizuViewInflater extends MaterialComponentsViewInflater {
 				public void onViewDetachedFromWindow(@NonNull View v) {
 				}
 			});
+		} else {
+			pillOnAttach(button);
 		}
 		return button;
+	}
+
+	/** The one action a block of upstream's plain buttons is there for: the 3 dp pill. */
+	private static final java.util.Set<Integer> MAIN = new java.util.HashSet<>(java.util.Arrays.asList(
+			R.id.create_button, R.id.set_mmsi_button, R.id.actionButtonOk, R.id.get_maps_plus_button, R.id.error_btn,
+			R.id.map_download_button, R.id.import_button, R.id.save_button, R.id.button_apply, R.id.actionButton,
+			R.id.btnApply, R.id.main_action, R.id.button_action, R.id.recalcDestButton));
+	/** Not actions: the two halves of a choice, and an icon. */
+	private static final java.util.Set<Integer> LEFT_ALONE = new java.util.HashSet<>(java.util.Arrays.asList(
+			R.id.protocol_tcp, R.id.protocol_udp, R.id.trailing_action));
+
+	private static void pillOnAttach(@NonNull Button button) {
+		if (LEFT_ALONE.contains(button.getId())) {
+			return;
+		}
+		// styled on attach: by then its screen has set the label
+		button.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+			@Override
+			public void onViewAttachedToWindow(@NonNull View v) {
+				Button b = (Button) v;
+				ChizuPills.stylePill(b, MAIN.contains(b.getId()), ChizuPills.deletes(b.getContext(), b.getText()));
+			}
+
+			@Override
+			public void onViewDetachedFromWindow(@NonNull View v) {
+			}
+		});
+	}
+
+	/**
+	 * 5.6.0+014: what a layout names by its full class name comes here. Every switch becomes the outlined one,
+	 * every Material tab bar the house one, every Material button a pill.
+	 */
+	@Nullable
+	@Override
+	protected View createView(@Nullable Context context, @Nullable String name, @Nullable AttributeSet attrs) {
+		if (context == null || name == null) {
+			return super.createView(context, name, attrs);
+		}
+		switch (name) {
+			case "androidx.appcompat.widget.SwitchCompat":
+			case "com.google.android.material.materialswitch.MaterialSwitch":
+			case "com.google.android.material.switchmaterial.SwitchMaterial":
+				return new ChizuSwitch(context, attrs);
+			case "com.google.android.material.tabs.TabLayout":
+				return new ChizuTabLayout(context, attrs);
+			case "com.google.android.material.button.MaterialButton":
+				com.google.android.material.button.MaterialButton button =
+						new com.google.android.material.button.MaterialButton(context, attrs);
+				pillOnAttach(button);
+				return button;
+			case "androidx.appcompat.widget.DialogTitle":
+				androidx.appcompat.widget.DialogTitle title = new androidx.appcompat.widget.DialogTitle(context, attrs);
+				title.setTextColor(ChizuRoles.color(context, "dialog_title"));
+				return title;
+			case "androidx.appcompat.widget.AppCompatButton":
+				AppCompatButton plain = new AppCompatButton(context, attrs);
+				pillOnAttach(plain);
+				return plain;
+			default:
+				return super.createView(context, name, attrs);
+		}
 	}
 
 	@NonNull

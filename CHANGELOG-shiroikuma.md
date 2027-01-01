@@ -8,6 +8,70 @@ sits on: `<upstream version>+<date>.<HH-MM>.g<sha>+<fork build>` (committer time
 
 ### 白い熊 地図
 
+- **Access to all files is asked for at the start**: every start by hand checks it, and where it is missing a
+  dialog offers “Grant”, which opens Android’s page for the app, and “Not now”. It asks again at the next start.
+- **Every pill of the share dialog has an editor**: hold it, then “Edit…”. Its name, its icon (the app's own,
+  one of 25 glyphs, the icon of any installed app, or a picture), a color for the glyph and, if wanted, for
+  the frame and the text; “Reset” takes everything back. Renaming moves nothing in the order.
+- **The color picker** has the fixed swatches beside the colors used last, the hex value can be typed, and in
+  the editor of a share pill the pill itself stands above and follows every movement.
+- **Chats of 白い熊 GNU Jami as direct targets** of the share dialog, with their pictures. A protected contact
+  is shown in the editor before anything of it is kept. A link goes as a link to an app that takes text.
+- **A mail with a fixed receiver** opens the share dialog with the direct targets too, when it carries a file or
+  a text. The target gets the files, or else the text, never the address.
+- What scrolls sideways in the filters and the tabs ends at its own edge.
+- **Our own file dialog** for every save, every opened file and every chosen directory outside the app, in
+  place of Android's picker, where the app may see all files (elsewhere Android's picker stays). Columns,
+  rows or tiles, four orders, hidden files, pinned directories, a storage bar, new directories, renaming
+  while saving. Its search looks for names, tags or a regular expression and narrows by kind, code, year
+  and tag with the app's filter look. Pictures and videos to attach open on the camera's directory as tiles.
+  The data directory and the media directory are chosen there too. New section “File dialog” on the UI
+  page: the access, the tag list file, and a colour for every item.
+- **The language picker is short and has flags.** 日本語 and English stand on top as two pills that do
+  not scroll; under them one framed box holds “System default” and the languages that are at least four
+  fifths translated, each with its flag, its country and its tag. The list is measured against
+  upstream's strings: 38 languages instead of every one the app ships. The system's own per-app language
+  screen shows the same list. A language chosen earlier that is no longer listed stays in force.
+- **The whole app is in Japanese.** The 1,018 strings and 765 names of places that upstream's Japanese
+  lacked are translated (`values-ja/chizu_upstream_strings.xml`, `chizu_upstream_phrases.xml`).
+- **The 白い熊 UI page can be searched.** A field above the chip index finds sections, rows, descriptions
+  and languages; a tap on a hit unfolds the section, goes to the row and lets it flash.
+- **About this app** on the UI page, under the chip index: package, versions, upstream commit, build,
+  installation times, author, origin and licence, and the way to the source code.
+- **Our own share dialog** in place of the system's sheet, wherever the app shares something: every app
+  as a pill, in an order kept by dragging, apps can be hidden, and direct targets inside other apps can
+  be added. E-mail to a fixed address and “open in” still go to the system.
+- **The house tab bar** on every screen with tabs, also where the tabs were icons only: those carry their
+  names now.
+- **Every switch is the outlined pill with a dot, every plain button an outlined pill**, in upstream's
+  layouts too.
+- **Menus** use the whole height of the screen before they scroll; action rows without an icon have one,
+  and icons in menus, lists of actions and bottom sheets are coloured by what the row does.
+  A row that leads to a screen or a dialog carries a ›, also where its title does not end in “…”.
+- **Hints of held icons** are drawn in the app's colours instead of the system's grey box.
+- **Each item of our own surfaces has its own colour** on the UI page: new sections “This page”,
+  “Dialogs” and “Tabs”, and new roles for buttons, menus, switches, sliders, the pills on the map, the
+  Wi-Fi drawing, the route strip and the recalculation arc.
+- Times, units and the headings of “My driving speeds” follow the app's language.
+- **One filter look on the four searches** — places, tracks, favourites and the star map. A field with the
+  number found, under it a row that shows what is on, each with a ✕ (or, while nothing is on, the pinned
+  filters), and a round button that unfolds all the filters under it. Everything acts at once. Chips and
+  lines are reordered by holding and dragging, a chip dragged up into the row is pinned there, and a chip
+  held and let go explains itself.
+  - *Search:* the kinds of place found, open now and 24/7, cuisine, dish and what a place offers, each with
+    the number of places around that have it. It replaces OsmAnd's filter page and its “Apply”. The chosen
+    kinds stay when another filter changes.
+  - *Tracks:* a bar shows the directories by their share, each a tap away, with the recording that is
+    running. Length, date, speed, activity, city, sensors and the rest open in place. The filters can be
+    saved as a smart directory, and a smart directory's filters are edited here too.
+  - *Favourites:* the groups in their own colours as the bar — a choice that did not exist before.
+  - *Star map:* the kinds of object as the bar, what is visible now or tonight, one's own favourites,
+    paths and directions. The rows of the first page open this one list with that filter on.
+  - Colours, sizes and lines are set in the new section “Filters” of the 白い熊 UI page.
+- **Fixed: a directory chosen as a track filter took in others that begin alike** (“Rec” also showed “Recent”).
+- **Fixed: every constellation in the star map's search rose and set at the same time.** The place in the
+  sky was lost when the list was made; each now has its own times.
+
 ### Upstream OsmAnd
 
 ## 5.6.0+2026-11-22.20-56.g6b00e99f+013 — 2026-12-27

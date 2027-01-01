@@ -23,6 +23,7 @@ import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.PlatformUtil;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.feedback.HeapDump;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.aistracker.AisLoadTask;
@@ -437,7 +438,7 @@ public class DevelopmentSettingsFragment extends BaseSettingsFragment implements
 				showResetSettingsDialog(fragmentManager, this, R.string.debugging_and_development);
 			}
 		} else if (AISTRACKER_SIMULATION.equals(prefId)) {
-			Intent intent = ImportHelper.getImportFileIntent();
+			Intent intent = ChizuFiles.asking(ImportHelper.getImportFileIntent(), R.string.chizu_files_what_ais);
 			AndroidUtils.startActivityForResultIfSafe(this, intent, OPEN_AIS_FILE_REQUEST);
 		}
 		return super.onPreferenceClick(preference);

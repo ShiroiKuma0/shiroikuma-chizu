@@ -196,7 +196,7 @@ public class QuickSearchPoiFilterFragment extends BaseFullScreenDialogFragment {
 				});
 			}
 
-			optionsMenu.show();
+			net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, v);
 		});
 
 		listView = view.findViewById(android.R.id.list);

@@ -48,6 +48,7 @@ import net.osmand.plus.R;
 import net.osmand.plus.activities.ActivityResultListener;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.activities.OsmandActionBarActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.importfiles.tasks.*;
 import net.osmand.plus.importfiles.ui.FileExistBottomSheet;
 import net.osmand.plus.importfiles.ui.FileExistBottomSheet.SaveExistingFileListener;
@@ -453,7 +454,8 @@ public class ImportHelper {
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity != null) {
 			try {
-				Intent intent = getImportFileIntent();
+				Intent intent = ChizuFiles.own(mapActivity, ChizuFiles.asking(getImportFileIntent(), importType == ImportType.ROUTING
+						? R.string.chizu_files_what_routing : R.string.chizu_files_what_settings, importType.getExtension().substring(1), importType.getExtension().substring(1) + ".zip")); // 白い熊 地図 +017
 				ActivityResultListener listener = getImportFileResultListener(importType);
 				mapActivity.startActivityForResult(intent, IMPORT_FILE_REQUEST);
 				mapActivity.registerActivityResultListener(listener);

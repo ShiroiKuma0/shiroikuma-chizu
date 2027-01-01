@@ -446,6 +446,7 @@ dependencies {
 	implementation 'androidx.compose.ui:ui'
 	implementation 'androidx.compose.ui:ui-tooling-preview'
 	implementation 'androidx.compose.material3:material3'
+	implementation 'androidx.compose.material:material-icons-extended:1.7.8' // shiroikuma fork: the file dialog's icons; R8 keeps the used ones only
 	debugImplementation 'androidx.compose.ui:ui-tooling'
 //	implementation "androidx.core:core:1.16.0"
 	implementation fileTree(include: ['gnu-trove-osmand.jar', 'icu4j-49_1_patched.jar'], dir: 'libs')

@@ -128,11 +128,13 @@ public class ChangesFragment extends BaseFullScreenFragment implements OnPrepare
 
 		items.add(new PopUpMenuItem.Builder(app)
 				.setTitleId(R.string.upload_local_versions)
+				.setIcon(getIcon(R.drawable.ic_action_cloud_upload))
 				.setOnClickListener(item -> showConfirmationDialog(item.getTitle(), this::uploadLocalVersions))
 				.create());
 
 		items.add(new PopUpMenuItem.Builder(app)
 				.setTitleId(R.string.download_cloud_versions)
+				.setIcon(getIcon(R.drawable.ic_action_device_download))
 				.setOnClickListener(item -> showConfirmationDialog(item.getTitle(), this::downloadCloudVersions))
 				.create());
 

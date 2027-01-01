@@ -14,6 +14,7 @@ import net.osmand.IProgress;
 import net.osmand.PlatformUtil;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.base.ProgressHelper;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.settings.backend.backup.AbstractProgress;
 import net.osmand.plus.settings.datastorage.DataStorageHelper;
 import net.osmand.plus.settings.datastorage.StorageMigrationFragment;
@@ -192,6 +193,13 @@ public class StorageMigrationAsyncTask extends AsyncTask<Void, Object, Map<Strin
 
 	@Nullable
 	private String getFileName(@NonNull Uri uri, @Nullable String fileName) {
+		File plain = ChizuFiles.path(uri);
+		if (plain != null) { // 白い熊 地図 +017: a directory from our own file dialog: the path under "osmand"
+			String full = plain.getPath();
+			String root = "/" + net.osmand.IndexConstants.APP_DIR;
+			int at = full.toLowerCase(java.util.Locale.ROOT).lastIndexOf(root);
+			return at < 0 ? fileName : full.substring(at + root.length());
+		}
 		String path = uri.getLastPathSegment();
 		if (path != null) {
 			int ps = path.indexOf("/");

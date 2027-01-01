@@ -293,6 +293,7 @@ public class TestVoiceActivity extends OsmandActionBarActivity {
 		button.setTransformationMethod(null); //or else button text is all upper case
 		button.setText(description);
 		button.setTextColor(activeColor);
+		net.osmand.plus.chizu.ChizuPills.stylePill(button, false, false); // 白い熊 地図
 
 		int hMargin = AndroidUtils.dpToPx(this, 16);
 		LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -305,10 +306,6 @@ public class TestVoiceActivity extends OsmandActionBarActivity {
 			button.setPadding(0, AndroidUtils.dpToPx(this, 20), 0, AndroidUtils.dpToPx(this, 6));
 			params.topMargin = AndroidUtils.dpToPx(this, 4);
 		} else {
-			button.setBackground(createOutlinedButtonBackground(activeColor));
-			int vPad = AndroidUtils.dpToPx(this, 12);
-			int hPad = AndroidUtils.dpToPx(this, 14);
-			button.setPadding(hPad, vPad, hPad, vPad);
 			params.topMargin = AndroidUtils.dpToPx(this, 4);
 			params.bottomMargin = AndroidUtils.dpToPx(this, 4);
 		}

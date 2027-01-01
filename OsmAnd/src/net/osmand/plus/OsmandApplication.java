@@ -282,6 +282,7 @@ public class OsmandApplication extends MultiDexApplication {
 		net.osmand.plus.chizu.ChizuTheme.init(this);
 		net.osmand.plus.chizu.ChizuPalette.install(this); // 5.6.0+004: the colour roles over OsmAnd's colour resources
 		net.osmand.plus.chizu.ChizuFonts.init(this);
+		net.osmand.plus.chizu.ChizuFront.install(this); // 5.6.0+014: the hints of held icons, and who shares
 		net.osmand.plus.chizu.ChizuDiag.init(this); // the switches first: off-by-default diagnostics
 		net.osmand.plus.chizu.ChizuPerfLog.init(this); // 白い熊 地図: the minute CPU, memory and battery line
 		net.osmand.plus.chizu.ChizuDriveLog.init(this);

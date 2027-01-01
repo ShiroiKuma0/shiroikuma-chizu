@@ -82,6 +82,15 @@ public final class ChizuPills {
 		return new RippleDrawable(ColorStateList.valueOf((accent & 0x00FFFFFF) | 0x4D000000), pill, null);
 	}
 
+	/** Only the ripple of a pill: for a row that is pressed but carries no frame. */
+	@NonNull
+	static Drawable pressed(@NonNull Context c, @ColorInt int accent) {
+		GradientDrawable mask = new GradientDrawable();
+		mask.setColor(0xFF000000 | accent);
+		mask.setCornerRadius(100 * c.getResources().getDisplayMetrics().density);
+		return new RippleDrawable(ColorStateList.valueOf((accent & 0x00FFFFFF) | 0x4D000000), null, mask);
+	}
+
 	/** The dialog's buttons as pills: the positive one is the main action, the others regular. */
 	public static void styleDialog(@NonNull AlertDialog dialog) {
 		styleButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true);
@@ -91,6 +100,47 @@ public final class ChizuPills {
 
 	public static void styleButton(@Nullable Button button, boolean main) {
 		styleButton(button, main, false);
+	}
+
+	/** 5.6.0+014: a slider's knob and line in their roles. */
+	public static void styleSlider(@NonNull android.widget.SeekBar bar) {
+		ColorStateList fill = ColorStateList.valueOf(ChizuRoles.color(bar.getContext(), "slider_fill"));
+		bar.setThumbTintList(fill);
+		bar.setProgressTintList(fill);
+		bar.setProgressBackgroundTintList(ColorStateList.valueOf(ChizuRoles.color(bar.getContext(), "slider_track")));
+	}
+
+	/**
+	 * 5.6.0+014: any plain button as a pill where it stands — its size and margins stay its layout's. Told by
+	 * weight alone which is the main one; a harmful one lends its red to frame and label.
+	 */
+	public static void stylePill(@NonNull Button button, boolean main, boolean destructive) {
+		Context c = button.getContext();
+		float d = c.getResources().getDisplayMetrics().density;
+		int text = destructive ? ChizuMenuPills.warning(c) : ChizuRoles.color(c, "pill_text");
+		int frame = destructive ? text : ChizuRoles.color(c, "pill_frame");
+		if (button instanceof androidx.core.view.TintableBackgroundView) {
+			((androidx.core.view.TintableBackgroundView) button).setSupportBackgroundTintList(null);
+		}
+		int[][] states = {{-android.R.attr.state_enabled}, {}};
+		GradientDrawable pill = new GradientDrawable();
+		pill.setColor(ChizuRoles.color(c, "pill_ground"));
+		pill.setCornerRadius(100 * d);
+		pill.setStroke(Math.max(1, Math.round((main ? MAIN_DP : REGULAR_DP) * d)), new ColorStateList(states,
+				new int[] {ChizuRoles.alpha(frame, 0.38f), frame}));
+		ColorStateList ink = new ColorStateList(states, new int[] {ChizuRoles.alpha(text, 0.38f), text});
+		int side = Math.round(3 * d); // two buttons side by side do not touch
+		button.setBackground(new android.graphics.drawable.InsetDrawable(
+				new RippleDrawable(ColorStateList.valueOf(ChizuRoles.alpha(frame, 0.3f)), pill, null), side, side, side, side));
+		button.setTextColor(ink);
+		button.setTypeface(Typeface.create(button.getTypeface(), main ? Typeface.BOLD : Typeface.NORMAL));
+		button.setAllCaps(false);
+		if (button instanceof com.google.android.material.button.MaterialButton) {
+			((com.google.android.material.button.MaterialButton) button).setIconTint(ink);
+		}
+		int h = Math.round(18 * d);
+		int v = Math.round(8 * d);
+		button.setPadding(h, v, h, v);
 	}
 
 	/** +107: true when a button's label says that it deletes — such a button lends the warning red to frame and label. */
@@ -114,13 +164,14 @@ public final class ChizuPills {
 		}
 		Context c = button.getContext();
 		float density = c.getResources().getDisplayMetrics().density;
-		int accent = destructive ? ChizuMenuPills.warning(c) : ChizuTheme.getColor(c, ChizuTheme.Slot.ACCENT);
-		int inside = ChizuTheme.getColor(c, ChizuTheme.Slot.CARD_BACKGROUND);
+		int accent = destructive ? ChizuMenuPills.warning(c) : ChizuRoles.color(c, "pill_text");
+		int frame = destructive ? accent : ChizuRoles.color(c, "pill_frame");
+		int inside = ChizuRoles.color(c, "pill_ground");
 		// +107: a Material button tints whatever background it is given with its own (see-through) tint
 		if (button instanceof androidx.core.view.TintableBackgroundView) {
 			((androidx.core.view.TintableBackgroundView) button).setSupportBackgroundTintList(null);
 		}
-		button.setBackground(drawable(c, accent, inside, main));
+		button.setBackground(drawable(c, frame, inside, main));
 		button.setTextColor(accent);
 		button.setTypeface(Typeface.create(button.getTypeface(), main ? Typeface.BOLD : Typeface.NORMAL));
 		button.setAllCaps(false);
@@ -154,14 +205,16 @@ public final class ChizuPills {
 		boolean harmful = type == net.osmand.plus.widgets.dialogbutton.DialogButtonType.PRIMARY_HARMFUL
 				|| type == net.osmand.plus.widgets.dialogbutton.DialogButtonType.SECONDARY_HARMFUL
 				|| type == net.osmand.plus.widgets.dialogbutton.DialogButtonType.TERTIARY_HARMFUL;
-		int color = harmful ? ChizuMenuPills.warning(c) : ChizuTheme.getColor(c, ChizuTheme.Slot.ACCENT);
+		int color = harmful ? ChizuMenuPills.warning(c) : ChizuRoles.color(c, "pill_text");
+		int frame = harmful ? color : ChizuRoles.color(c, "pill_frame");
 		int dim = (color & 0x00FFFFFF) | (ChizuMenuPills.DISABLED_ALPHA << 24);
 		ColorStateList colors = new ColorStateList(new int[][] {{-android.R.attr.state_enabled}, {}}, new int[] {dim, color});
 		float density = c.getResources().getDisplayMetrics().density;
 		GradientDrawable pill = new GradientDrawable();
 		pill.setColor(0);
 		pill.setCornerRadius(100 * density);
-		pill.setStroke(Math.max(1, Math.round((main ? MAIN_DP : REGULAR_DP) * density)), colors);
+		pill.setStroke(Math.max(1, Math.round((main ? MAIN_DP : REGULAR_DP) * density)), new ColorStateList(
+				new int[][] {{-android.R.attr.state_enabled}, {}}, new int[] {ChizuRoles.alpha(frame, 0.38f), frame}));
 		body.setBackground(pill);
 		title.setTextColor(colors);
 		title.setTypeface(Typeface.create(title.getTypeface(), main ? Typeface.BOLD : Typeface.NORMAL));

@@ -85,7 +85,7 @@ public class ContextMenuCardDialogFragment extends BaseFullScreenFragment implem
 				PopupMenu optionsMenu = new PopupMenu(v.getContext(), v);
 				DirectionsDialogs.setupPopUpMenuIcon(optionsMenu);
 				dialog.createMenuItems(optionsMenu.getMenu());
-				optionsMenu.show();
+				net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, v);
 			});
 		} else {
 			moreButton.setVisibility(View.GONE);

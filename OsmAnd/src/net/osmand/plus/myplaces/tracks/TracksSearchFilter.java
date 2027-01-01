@@ -46,6 +46,13 @@ public class TracksSearchFilter extends Filter implements FilterChangedListener 
 	private volatile boolean isInitializing = false;
 
 	private OsmandApplication app;
+	/** 白い熊 地図 5.6.0+016: a choice OsmAnd has no filter for (the top directory alone, the recording). */
+	@Nullable
+	private volatile java.util.function.Predicate<TrackItem> chizuOnly;
+
+	public void setChizuOnly(@Nullable java.util.function.Predicate<TrackItem> only) {
+		chizuOnly = only;
+	}
 
 	public TracksSearchFilter(@NonNull OsmandApplication app, @NonNull List<TrackItem> trackItems,
 	                          @Nullable List<BaseTrackFilter> initialSelectedFilters) {
@@ -140,6 +147,11 @@ public class TracksSearchFilter extends Filter implements FilterChangedListener 
 		FilterResults results = new FilterResults();
 		filterSpecificSearchResults = new HashMap<>();
 		int filterCount = getAppliedFiltersCount();
+		java.util.function.Predicate<TrackItem> only = chizuOnly;
+		List<TrackItem> trackItems = this.trackItems;
+		if (only != null) {
+			trackItems = trackItems.stream().filter(only).collect(java.util.stream.Collectors.toList());
+		}
 		if (filterCount == 0) {
 			results.values = trackItems;
 			results.count = trackItems.size();
@@ -172,7 +184,7 @@ public class TracksSearchFilter extends Filter implements FilterChangedListener 
 		}
 		for (BaseTrackFilter filter : currentFilters) {
 			if (filter instanceof ListTrackFilter listFilter) {
-				listFilter.setFullItemsCollection(trackItems);
+				listFilter.setFullItemsCollection(this.trackItems);
 				if (filterCount > 0) {
 					List<TrackItem> filterItems = filterSpecificSearchResults.get(filter.getTrackFilterType());
 					listFilter.updateFullCollection(filterItems);

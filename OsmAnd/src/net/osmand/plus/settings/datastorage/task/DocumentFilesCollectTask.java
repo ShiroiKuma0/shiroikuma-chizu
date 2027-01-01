@@ -11,6 +11,7 @@ import androidx.documentfile.provider.DocumentFile;
 import net.osmand.IndexConstants;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.utils.FileUtils;
 import net.osmand.util.Algorithms;
 
@@ -29,7 +30,7 @@ public class DocumentFilesCollectTask extends AsyncTask<Void, Void, String> {
 	public DocumentFilesCollectTask(@NonNull OsmandApplication app, @NonNull Uri folderUri, @Nullable DocumentFilesCollectListener listener) {
 		this.app = app;
 		this.listener = listener;
-		folderFile = DocumentFile.fromTreeUri(app, folderUri);
+		folderFile = ChizuFiles.tree(app, folderUri);
 	}
 
 	@Override

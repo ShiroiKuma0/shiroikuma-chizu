@@ -27,6 +27,19 @@ import android.widget.*;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import net.osmand.plus.dialogs.DirectionsDialogs;
+import java.util.HashMap;
+import net.osmand.plus.render.RenderingIcons;
+import net.osmand.plus.chizu.ChizuPoiFilters;
+import net.osmand.plus.chizu.ChizuFilterStyle;
+import net.osmand.plus.chizu.ChizuFilterPrefs;
+import net.osmand.plus.chizu.ChizuFilterModel;
+import net.osmand.plus.chizu.ChizuFilterHead;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import com.google.android.material.appbar.AppBarLayout;
+import androidx.appcompat.widget.PopupMenu;
+import android.widget.LinearLayout;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
@@ -142,9 +155,9 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	private static final String QUICK_SEARCH_TYPE_KEY = "quick_search_type_key";
 	private static final String NEAREST_POIS_FILTER_ID = "nearest_pois";
 	private static final String NEAREST_POIS_UI_FILTER_ID = PoiUIFilter.STD_PREFIX + "null";
-	private static final String FILTER_CHIP_ID = "filter";
-	private static final String SORT_CHIP_ID = "sort";
-	private static final String SEARCH_AROUND_CHIP_ID = "search_around";
+	private static final String GROUP_KIND = "kind";
+	private static final String GROUP_SORT = "sort";
+	private static final String GROUP_AROUND = "around";
 	private static final double MIN_COMPASS_DEGREES_TO_UPDATE_CONTENT = 5.0;
 	private static final int EXPLORE_HISTORY_CARD_ITEMS_LIMIT = 25;
 
@@ -155,12 +168,14 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	private View searchView;
 	private View buttonToolbarView;
 	private View sendEmptySearchView;
-	private ChipsLayout filterChips;
-	private ChipsLayout searchResultPoiTypesChips;
-	private ChipsLayout.ChipData filterChip;
-	private ChipsLayout.DropDownChipData sortChip;
-	private ChipsLayout.DropDownChipData searchAroundChip;
-	private final List<ChipsLayout.ChipData> filterChipItems = new ArrayList<>();
+	// 白い熊 地図 5.6.0+016: the filter look in place of the toolbar, the chips and the filter page
+	private ChizuFilterHead filterHead;
+	private ChizuPoiFilters poiFilters;
+	private final Runnable headUpdate = this::updateFilterHead;
+	private final Map<String, Integer> resultPoiTypeCounts = new LinkedHashMap<>();
+	private final Map<String, Integer> resultPoiTypeIcons = new HashMap<>();
+	private Object shownPoiObject;
+	private PoiUIFilter shownPoiFilter;
 	private View advancedCoordinatesCard;
 	private SearchResultCollection unfilteredResultCollection;
 	private SearchResultCollection popularPlacesCollection;
@@ -241,7 +256,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	private final Stack<String> addressSearchStack = new Stack<>();
 
 	private enum ProcessTopIndex {
-		FILTER,
 		MAP,
 		NO
 	}
@@ -379,13 +393,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		searchView = view.findViewById(R.id.search_view);
 
 		buttonToolbarView = view.findViewById(R.id.button_toolbar_layout);
-		filterChips = view.findViewById(R.id.search_result_filter_chips);
-		searchResultPoiTypesChips = view.findViewById(R.id.search_result_poi_types_chips);
-		filterChips.setThemeContext(appMode, getThemeUsageContext());
-		searchResultPoiTypesChips.setThemeContext(appMode, getThemeUsageContext());
-		searchResultPoiTypesChips.setOnChipClickListener(this::onPoiTypeChipClick);
-		initFilterChipItems();
-		updateChipsState();
 		advancedCoordinatesCard = view.findViewById(R.id.advanced_coordinates_card);
 		ImageView advancedCoordinatesIcon = view.findViewById(R.id.advanced_coordinates_icon);
 		int advancedCoordinatesIconColorId = nightMode ? R.color.osmand_orange_dark : R.color.osmand_orange;
@@ -395,8 +402,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		updateAdvancedCoordinatesCard();
 		updateTopFilterChips();
 
-		view.findViewById(R.id.buttonToolbar).setClickable(false);
-
 		toolbar = view.findViewById(R.id.toolbar);
 		if (nightMode) {
 			toolbar.setBackgroundColor(ContextCompat.getColor(mapActivity, R.color.app_bar_main_dark));
@@ -405,6 +410,8 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		toolbar.setNavigationIcon(icBack);
 		toolbar.setNavigationContentDescription(R.string.access_shared_string_navigate_up);
 		toolbar.setNavigationOnClickListener(v -> onBackButtonPressed());
+
+		setupFilterHead(view);
 
 		toolbarEdit = view.findViewById(R.id.toolbar_edit);
 		toolbarEdit.setNavigationIcon(iconsCache.getIcon(R.drawable.ic_action_remove_dark));
@@ -1068,131 +1075,338 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		updateChipsState();
 	}
 
-	private void initFilterChipItems() {
-		filterChip = new ChipsLayout.ChipData(
-				FILTER_CHIP_ID,
-				R.drawable.ic_action_filter,
-				null,
-				false,
-				false,
-				true,
-				false,
-				ChipsLayout.TextColorStyle.PRIMARY,
-				ChipsLayout.IconColorStyle.PRIMARY,
-				0,
-				new ArrayList<>(),
-				false,
-				chipId -> onFilterChipClick(),
-				null,
-				app.getString(R.string.shared_string_filters));
-		sortChip = new ChipsLayout.DropDownChipData(
-				SORT_CHIP_ID,
-				R.drawable.ic_action_sort,
-				null,
-				false,
-				false,
-				true,
-				ChipsLayout.TextColorStyle.PRIMARY,
-				ChipsLayout.IconColorStyle.ACTIVE,
-				R.string.sort_by,
-				new ArrayList<>(),
-				false,
-				this::onDropdownItemClick);
-		searchAroundChip = new ChipsLayout.DropDownChipData(
-				SEARCH_AROUND_CHIP_ID,
-				R.drawable.ic_show_on_map_outlined,
-				null,
-				false,
-				false,
-				true,
-				ChipsLayout.TextColorStyle.PRIMARY,
-				ChipsLayout.IconColorStyle.ACTIVE,
-				R.string.search_around,
-				new ArrayList<>(),
-				false,
-				this::onDropdownItemClick);
-		filterChipItems.clear();
-		filterChipItems.add(filterChip);
-		filterChipItems.add(sortChip);
-		filterChipItems.add(searchAroundChip);
+	private void setupFilterHead(@NonNull View view) {
+		filterHead = new ChizuFilterHead(view.getContext(), "search");
+		filterHead.setId(R.id.chizu_filter_head);
+		filterHead.setBack(v -> onBackButtonPressed());
+		View field = view.findViewById(R.id.search_container);
+		EditText text = field.findViewById(R.id.searchEditText);
+		int small = dpToPx(34);
+		for (int id : new int[] {R.id.clearButton, R.id.searchProgressBar}) {
+			ViewGroup.LayoutParams lp = field.findViewById(id).getLayoutParams();
+			lp.width = small;
+			lp.height = small;
+		}
+		text.setPadding(dpToPx(10), 0, dpToPx(4), 0);
+		filterHead.setField(field, text);
+		filterHead.setFiltersShown(false);
+		// the toolbar stays for the code that asks for it, empty and out of sight
+		toolbar.setVisibility(View.GONE);
+		ViewGroup parent = (ViewGroup) toolbar.getParent();
+		parent.addView(filterHead, parent.indexOfChild(toolbar) + 1, new AppBarLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		poiFilters = new ChizuPoiFilters(app, filterHead, new ChizuPoiFilters.Host() {
+			@Nullable
+			@Override
+			public PoiUIFilter currentFilter() {
+				return getCurrentPoiFilter(false);
+			}
+
+			@Override
+			public void applyKeys(@NonNull Set<String> keys) {
+				applyPoiFilterKeys(keys);
+			}
+
+			@Override
+			public void refreshHead() {
+				updateChipsState();
+			}
+		});
+		filterHead.setListener(new ChizuFilterHead.Listener() {
+			@Override
+			public void onFold(boolean open) {
+				updateChipsState();
+			}
+
+			@Override
+			public void onClearAll() {
+				clearAllFilters();
+			}
+
+			@Override
+			public void onChip(@NonNull ChizuFilterModel.Group group, @NonNull ChizuFilterModel.Chip chip) {
+				if (GROUP_KIND.equals(group.id)) {
+					toggleResultPoiTypeFilter(chip.id);
+				} else if (GROUP_SORT.equals(group.id)) {
+					onSortOptionSelected(SortByOption.valueOf(chip.id));
+				} else if (GROUP_AROUND.equals(group.id)) {
+					onSearchAroundOptionSelected(SearchAroundOption.valueOf(chip.id));
+				} else {
+					poiFilters.onChip(group, chip);
+				}
+			}
+
+			@Override
+			public void onTokenRemoved(@NonNull ChizuFilterModel.Group group, @NonNull ChizuFilterModel.Chip chip) {
+				if (GROUP_SORT.equals(group.id)) {
+					onSortOptionSelected(SortByOption.RELEVANCE);
+				} else if (!poiFilters.onTokenRemoved(group, chip)) {
+					onChip(group, chip);
+				}
+			}
+		});
 	}
 
 	private void updateChipsState() {
-		if (!isAdded() || searchUICore == null || searchUICore.getPhrase() == null
-				|| filterChips == null || searchResultPoiTypesChips == null) {
+		if (!isAdded() || searchUICore == null || searchUICore.getPhrase() == null || filterHead == null) {
 			return;
 		}
-		SearchWord word = searchUICore.getPhrase().getLastSelectedWord();
-		boolean searchVisible = isSearchViewVisible();
-		List<ChipsLayout.ChipData> topChips = new ArrayList<>();
-
-		cacheCategorySearchFilterId(word);
-		boolean filterButtonVisible = isFilterChipVisible(word);
-		int appliedFiltersCount = filterButtonVisible ? getAppliedFiltersCount(word) : 0;
-		filterChip.title = appliedFiltersCount > 0 ? String.valueOf(appliedFiltersCount) : null;
-		filterChip.selected = appliedFiltersCount > 0;
-		filterChip.visible = searchVisible && filterButtonVisible;
-
-		sortChip.title = getString(selectedSortByOption.titleId);
-		sortChip.visible = searchVisible;
-		sortChip.dropdownItems = getSortOptions();
-
-		SearchAroundOption searchAroundOption = getSelectedSearchAroundOption();
-		searchAroundChip.iconId = searchAroundOption.iconId;
-		searchAroundChip.title = getSearchAroundOptionTitle(searchAroundOption);
-		searchAroundChip.visible = searchVisible && isSearchAroundChipVisible();
-		searchAroundChip.dropdownItems = getSearchAroundOptions();
-
-		List<String> poiTypeNames = getPoiTypesChipsSource();
-		for (String poiTypeName : poiTypeNames) {
-			if (!Algorithms.isEmpty(poiTypeName)) {
-				boolean selected = selectedResultPoiTypeNames.contains(poiTypeName);
-				topChips.add(new ChipsLayout.ChipData(
-						poiTypeName,
-						0,
-						poiTypeName,
-						selected,
-						searchVisible,
-						true,
-						false,
-						ChipsLayout.TextColorStyle.PRIMARY,
-						ChipsLayout.IconColorStyle.DEFAULT));
-			}
-		}
-		filterChips.updateContent(filterChipItems);
-		searchResultPoiTypesChips.setContentEnabled(!searching);
-		if (!searching || topChips.isEmpty() || !searchResultPoiTypesChips.hasVisibleChips()) {
-			searchResultPoiTypesChips.updateContent(topChips);
-		}
-		boolean filterChipsVisible = searchVisible && hasVisibleChip(filterChipItems);
-		filterChips.setVisibility(filterChipsVisible ? View.VISIBLE : View.GONE);
-		boolean poiTypesChipsVisible = searchVisible && searchResultPoiTypesChips.hasVisibleChips();
-		searchResultPoiTypesChips.setVisibility(poiTypesChipsVisible ? View.VISIBLE : View.GONE);
-		if (filterChipsVisible || poiTypesChipsVisible) {
-			buttonToolbarView.setVisibility(View.VISIBLE);
-		}
-		if (!searchVisible) {
-			buttonToolbarView.setVisibility(View.GONE);
+		cacheCategorySearchFilterId(searchUICore.getPhrase().getLastSelectedWord());
+		buttonToolbarView.setVisibility(isSearchViewVisible() ? View.VISIBLE : View.GONE);
+		if (!isSearchViewVisible()) {
 			updateShowOnMapFab();
 		}
+		// results stream in: one redraw for a burst of them
+		filterHead.removeCallbacks(headUpdate);
+		filterHead.postDelayed(headUpdate, 60);
 	}
 
-	private boolean hasVisibleChip(@NonNull List<ChipsLayout.ChipData> chips) {
-		for (ChipsLayout.ChipData chip : chips) {
-			if (chip.visible) {
-				return true;
-			}
+	private void updateFilterHead() {
+		if (!isAdded() || poiFilters == null) {
+			return;
 		}
-		return false;
+		android.content.Context c = filterHead.getContext();
+		boolean searchVisible = isSearchViewVisible();
+		filterHead.setFiltersShown(searchVisible);
+		ChizuFilterModel m = new ChizuFilterModel();
+		List<String> kinds = getPoiTypesChipsSource();
+		if (!searchVisible) {
+			filterHead.setOverflow(null);
+			filterHead.setModel(m);
+			return;
+		}
+		SearchResultCollection results = getResultCollection();
+		m.found = results != null ? results.getVisibleSpatialSearchResults().size() : 0;
+
+		if (kinds.size() > 1 || !selectedResultPoiTypeNames.isEmpty()) {
+			ChizuFilterModel.Group group = new ChizuFilterModel.Group(GROUP_KIND, getString(R.string.chizu_fl_g_kind),
+					R.drawable.chizu_fl_layers, ChizuFilterStyle.color(c, ChizuFilterStyle.ORANGE));
+			int pinned = 0;
+			for (String kind : kinds) {
+				if (Algorithms.isEmpty(kind)) {
+					continue;
+				}
+				Integer count = resultPoiTypeCounts.get(kind);
+				Integer icon = resultPoiTypeIcons.get(kind);
+				group.add(new ChizuFilterModel.Chip(kind, kind, icon != null && icon != 0 ? icon : R.drawable.chizu_fl_layers, group.color)
+						.on(selectedResultPoiTypeNames.contains(kind)).count(count != null ? count : -1));
+				if (pinned++ < 4) {
+					m.defaultPins.add(ChizuFilterPrefs.pin(GROUP_KIND, kind));
+				}
+			}
+			m.groups.add(group);
+		}
+		PoiUIFilter filter = getCurrentPoiFilter(false);
+		poiFilters.addGroups(m, filter);
+		if (filter != null && filterHead.isOpen() && !searching) {
+			poiFilters.count(filter);
+		}
+		if (isSearchAroundChipVisible()) {
+			addSearchAround(c, m);
+		}
+		ChizuFilterModel.Group sort = new ChizuFilterModel.Group(GROUP_SORT, getString(R.string.chizu_fl_group_sort),
+				R.drawable.ic_action_sort, ChizuFilterStyle.color(c, ChizuFilterStyle.BASE));
+		sort.sort = true;
+		boolean nearestOnly = isNearestPoiSearch();
+		sort.defaultChip = (nearestOnly ? SortByOption.NEAREST : SortByOption.RELEVANCE).name();
+		for (SortByOption option : SortByOption.values()) {
+			if (nearestOnly && option != SortByOption.NEAREST) {
+				continue;
+			}
+			ChizuFilterModel.Chip chip = new ChizuFilterModel.Chip(option.name(), getString(option.titleId),
+					option == SortByOption.NEAREST ? R.drawable.ic_action_nearby : R.drawable.ic_action_sort, sort.color)
+					.on(selectedSortByOption == option);
+			chip.pinnable = false;
+			chip.help = getString(R.string.chizu_fl_sort_help, getString(option.titleId));
+			sort.add(chip);
+		}
+		m.groups.add(sort);
+		filterHead.setOverflow(filter != null ? this::showPoiFilterMenu : null);
+		filterHead.setModel(m);
 	}
 
-	private boolean isFilterChipVisible(@Nullable SearchWord word) {
-		return getActiveCategorySearchFilterId(word) != null;
+	/** Where the search starts from: a choice, never “off”, so it is lit but is no filter. */
+	private void addSearchAround(@NonNull android.content.Context c, @NonNull ChizuFilterModel m) {
+		ChizuFilterModel.Group around = new ChizuFilterModel.Group(GROUP_AROUND, getString(R.string.search_around),
+				R.drawable.ic_show_on_map_outlined, ChizuFilterStyle.color(c, ChizuFilterStyle.BLUE));
+		around.actions = true;
+		SearchAroundOption selected = getSelectedSearchAroundOption();
+		for (SearchAroundOption option : SearchAroundOption.values()) {
+			if ((option == SearchAroundOption.MAP_CENTER && !isMapCenterSearchAroundAvailable())
+					|| (option == SearchAroundOption.SPATIAL_LOCATION && spatialSearchLocation == null)) {
+				continue;
+			}
+			ChizuFilterModel.Chip chip = new ChizuFilterModel.Chip(option.name(), getSearchAroundOptionTitle(option),
+					option.iconId, around.color).on(option == selected);
+			chip.action = true;
+			chip.pinnable = false;
+			chip.help = option == SearchAroundOption.MAP_CENTER ? getMapCenterDistanceDescription()
+					: option == SearchAroundOption.MY_LOCATION ? getString(R.string.search_around_my_location_description)
+					: getSearchAroundOptionTitle(option);
+			around.add(chip);
+		}
+		m.groups.add(around);
 	}
 
+	/**
+	 * The filter of the kind of place that is searched for. To look at it a copy is enough; to change it
+	 * the app's own one is taken, as OsmAnd's filter page did.
+	 */
 	@Nullable
-	private String getActiveCategorySearchFilterId(@Nullable SearchWord word) {
-		return currentSearchFilterId != null ? currentSearchFilterId : getSearchFilterId(word);
+	private PoiUIFilter getCurrentPoiFilter(boolean toChange) {
+		SearchPhrase phrase = searchUICore.getPhrase();
+		if (!phrase.isLastWord(POI_TYPE) || phrase.getLastSelectedWord().getResult() == null) {
+			return null;
+		}
+		Object object = phrase.getLastSelectedWord().getResult().object;
+		if (object instanceof PoiUIFilter model) {
+			return model;
+		}
+		if (!toChange && object == shownPoiObject && shownPoiFilter != null) {
+			return shownPoiFilter;
+		}
+		PoiUIFilter filter = null;
+		if (object instanceof AbstractPoiType type) {
+			if (toChange) {
+				filter = app.getPoiFilters().getFilterById(PoiUIFilter.STD_PREFIX + type.getKeyName());
+				if (filter != null) {
+					filter.setFilterByName(null);
+					filter.clearFilter();
+					filter.updateTypesToAccept(type);
+				}
+			} else {
+				filter = new PoiUIFilter(type, app, "");
+			}
+		} else if (object instanceof TopIndexFilter topIndexFilter && !searching) {
+			filter = initPoiUIFilter(topIndexFilter, ProcessTopIndex.NO);
+		}
+		if (!toChange) {
+			shownPoiObject = object;
+			shownPoiFilter = filter;
+		}
+		return filter;
+	}
+
+	private void applyPoiFilterKeys(@NonNull Set<String> keys) {
+		SearchPhrase phrase = searchUICore.getPhrase();
+		PoiUIFilter filter = getCurrentPoiFilter(true);
+		if (filter == null) {
+			return;
+		}
+		Object object = phrase.getLastSelectedWord().getResult().object;
+		String name = object instanceof TopIndexFilter topIndexFilter
+				? topIndexFilter.getValue() : phrase.getUnknownSearchPhrase().trim();
+		if (Algorithms.isEmpty(name) && !filter.isStandardFilter()) {
+			name = poiFilters.nameText(filter); // a saved filter keeps the name it was saved with
+		}
+		StringBuilder text = new StringBuilder(name != null ? name : "");
+		for (String key : keys) {
+			text.append(text.length() > 0 ? " " : "").append(key);
+		}
+		filter.setFilterByName(text.toString());
+		replaceQueryWithUiFilter(filter, name, true);
+	}
+
+	private void clearAllFilters() {
+		filterHead.closePanel();
+		boolean kinds = !selectedResultPoiTypeNames.isEmpty();
+		selectedResultPoiTypeNames.clear();
+		boolean sorted = !isNearestPoiSearch() && selectedSortByOption != SortByOption.RELEVANCE;
+		PoiUIFilter filter = getCurrentPoiFilter(false);
+		if (filter != null && !poiFilters.selectedKeys(filter).isEmpty()) {
+			if (sorted) {
+				selectedSortByOption = SortByOption.RELEVANCE; // the search below runs in this order
+			}
+			applyPoiFilterKeys(new LinkedHashSet<>());
+		} else if (sorted) {
+			onSortOptionSelected(SortByOption.RELEVANCE);
+		} else if (kinds) {
+			applyResultPoiTypeFilters();
+		}
+	}
+
+	private void showPoiFilterMenu(@NonNull View anchor) {
+		PoiUIFilter filter = getCurrentPoiFilter(false);
+		if (filter == null) {
+			return;
+		}
+		PopupMenu menu = new PopupMenu(anchor.getContext(), anchor);
+		DirectionsDialogs.setupPopUpMenuIcon(menu);
+		boolean own = !filter.isStandardFilter();
+		if (own) {
+			menu.getMenu().add(R.string.edit_filter).setIcon(getContentIcon(R.drawable.ic_action_edit_dark))
+					.setOnMenuItemClickListener(item -> {
+						QuickSearchCustomPoiFragment.showInstance(this, filter.getFilterId());
+						return true;
+					});
+		}
+		menu.getMenu().add(own ? R.string.edit_filter_save_as_menu_item : R.string.save_filter)
+				.setIcon(getContentIcon(R.drawable.ic_action_save))
+				.setOnMenuItemClickListener(item -> {
+					savePoiFilterAs(filter);
+					return true;
+				});
+		if (own) {
+			menu.getMenu().add(R.string.delete_filter).setIcon(getContentIcon(R.drawable.ic_action_delete_dark))
+					.setOnMenuItemClickListener(item -> {
+						deletePoiFilter(filter);
+						return true;
+					});
+		}
+		net.osmand.plus.chizu.ChizuMenuPills.show(menu, anchor);
+	}
+
+	private void savePoiFilterAs(@NonNull PoiUIFilter filter) {
+		EditText nameField = new EditText(requireContext());
+		nameField.setHint(R.string.new_filter);
+		nameField.setText(filter.getName());
+		TextView note = new TextView(requireContext());
+		note.setText(R.string.new_filter_desc);
+		note.setPadding(dpToPx(4), dpToPx(6), dpToPx(4), dpToPx(4));
+		LinearLayout box = new LinearLayout(requireContext());
+		box.setOrientation(LinearLayout.VERTICAL);
+		box.setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12));
+		box.addView(nameField);
+		box.addView(note);
+		new AlertDialog.Builder(requireContext())
+				.setTitle(R.string.access_hint_enter_name)
+				.setView(box)
+				.setNegativeButton(R.string.shared_string_cancel, null)
+				.setPositiveButton(R.string.shared_string_save, (dialog, which) -> {
+					String name = nameField.getText().toString();
+					PoiUIFilter saved = new PoiUIFilter(name, null, filter.getAcceptedTypes(), app);
+					String typed = searchUICore.getPhrase().getUnknownSearchPhrase().trim();
+					String text = !Algorithms.isEmpty(typed) ? typed : poiFilters.nameText(filter);
+					for (String key : poiFilters.selectedKeys(filter)) {
+						text = text.isEmpty() ? key : text + " " + key;
+					}
+					if (!Algorithms.isEmpty(text)) {
+						saved.setSavedFilterByName(text);
+						saved.setFilterByName(text);
+					}
+					if (app.getPoiFilters().createPoiFilter(saved, false)) {
+						app.showShortToastMessage(R.string.edit_filter_create_message, name);
+						app.getSearchUICore().refreshCustomPoiFilters();
+						replaceQueryWithUiFilter(saved, "");
+						reloadCategories();
+					}
+				})
+				.show();
+	}
+
+	private void deletePoiFilter(@NonNull PoiUIFilter filter) {
+		new AlertDialog.Builder(requireContext())
+				.setMessage(R.string.edit_filter_delete_dialog_title)
+				.setNegativeButton(R.string.shared_string_no, null)
+				.setPositiveButton(R.string.shared_string_yes, (dialog, which) -> {
+					if (app.getPoiFilters().removePoiFilter(filter)) {
+						app.showShortToastMessage(R.string.edit_filter_delete_message, filter.getName());
+						app.getSearchUICore().refreshCustomPoiFilters();
+						reloadCategories();
+						clearLastWord();
+					}
+				})
+				.show();
 	}
 
 	private void cacheCategorySearchFilterId(@Nullable SearchWord word) {
@@ -1212,6 +1426,9 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			return new ArrayList<>(lastResultPoiTypeNames);
 		}
 		List<String> poiTypeNames = getSearchResultPoiTypeNames();
+		if (searching && poiTypeNames.isEmpty() && !lastResultPoiTypeNames.isEmpty()) {
+			return new ArrayList<>(lastResultPoiTypeNames); // no flicker before the first new result
+		}
 		lastResultPoiTypeNames.clear();
 		lastResultPoiTypeNames.addAll(poiTypeNames);
 		return poiTypeNames;
@@ -1230,11 +1447,20 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			if (!Algorithms.isEmpty(poiTypeName)) {
 				Integer count = uniquePoiTypes.get(poiTypeName);
 				uniquePoiTypes.put(poiTypeName, count != null ? count + 1 : 1);
+				if (count == null && result.object instanceof Amenity amenity && !resultPoiTypeIcons.containsKey(poiTypeName)) {
+					PoiType type = getPoiTypeForAmenity(amenity);
+					String icon = type != null ? type.getIconKeyName() : null;
+					resultPoiTypeIcons.put(poiTypeName, icon != null ? RenderingIcons.getBigIconResourceId(icon) : 0);
+				}
 			}
 		}
 		List<Map.Entry<String, Integer>> poiTypeCounts = new ArrayList<>(uniquePoiTypes.entrySet());
 		poiTypeCounts.sort((first, second) -> Integer.compare(second.getValue(), first.getValue()));
+		if (!poiTypeCounts.isEmpty()) {
+			resultPoiTypeCounts.clear();
+		}
 		for (Map.Entry<String, Integer> poiTypeCount : poiTypeCounts) {
+			resultPoiTypeCounts.put(poiTypeCount.getKey(), poiTypeCount.getValue());
 			poiTypeNames.add(poiTypeCount.getKey());
 		}
 		return poiTypeNames;
@@ -1268,10 +1494,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			}
 		}
 		return null;
-	}
-
-	private void onPoiTypeChipClick(@NonNull String poiTypeName) {
-		toggleResultPoiTypeFilter(poiTypeName);
 	}
 
 	private void toggleResultPoiTypeFilter(@NonNull String poiTypeName) {
@@ -1309,17 +1531,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		}
 		return new SearchResultCollection(source.getPhrase(), source.isSkipSorting(),
 				source.getSpatialSearchVisibleLevel()).addSearchResults(filteredResults, false, false);
-	}
-
-	private void updateTopFilterChipsSelection() {
-		updateChipsState();
-	}
-
-	@Nullable
-	private String getCurrentSearchFilterId() {
-		return currentSearchFilterId != null
-				? currentSearchFilterId
-				: getSearchFilterId(searchUICore.getPhrase().getLastSelectedWord());
 	}
 
 	private void updateDefaultSortOption(@Nullable SearchWord word) {
@@ -1375,147 +1586,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 					: getString(R.string.shared_string_location);
 		}
 		return getString(option.titleId);
-	}
-
-	private void onDropdownItemClick(@NonNull String chipId, int itemId) {
-		if (SORT_CHIP_ID.equals(chipId)) {
-			SortByOption[] options = SortByOption.values();
-			if (itemId >= 0 && itemId < options.length) {
-				onSortOptionSelected(options[itemId]);
-			}
-		} else if (SEARCH_AROUND_CHIP_ID.equals(chipId)) {
-			SearchAroundOption[] options = SearchAroundOption.values();
-			if (itemId >= 0 && itemId < options.length) {
-				onSearchAroundOptionSelected(options[itemId]);
-			}
-		}
-	}
-
-	private void onFilterChipClick() {
-		SearchPhrase searchPhrase = searchUICore.getPhrase();
-		String filterId = null;
-		String filterByName = searchPhrase.getUnknownSearchPhrase().trim();
-		if (searchPhrase.isLastWord(POI_TYPE)) {
-			Object object = searchPhrase.getLastSelectedWord().getResult().object;
-			if (object instanceof PoiUIFilter model) {
-				if (!Algorithms.isEmpty(model.getSavedFilterByName())) {
-					model.setFilterByName(model.getSavedFilterByName());
-				}
-				filterId = model.getFilterId();
-			} else if (object instanceof AbstractPoiType abstractPoiType) {
-				PoiUIFilter custom = app.getPoiFilters().getFilterById(PoiUIFilter.STD_PREFIX + abstractPoiType.getKeyName());
-				if (custom != null) {
-					custom.setFilterByName(null);
-					custom.clearFilter();
-					custom.updateTypesToAccept(abstractPoiType);
-					filterId = custom.getFilterId();
-				}
-			} else if (object instanceof TopIndexFilter topIndexFilter) {
-				PoiUIFilter poiUIFilter = initPoiUIFilter(topIndexFilter, ProcessTopIndex.FILTER);
-				if (poiUIFilter != null) {
-					filterId = poiUIFilter.getFilterId();
-					filterByName = topIndexFilter.getValue();
-				}
-			}
-		}
-		if (filterId == null) {
-			filterId = currentSearchFilterId;
-		}
-		if (filterId != null) {
-			QuickSearchPoiFilterFragment.showInstance(QuickSearchDialogFragment.this, filterByName, filterId);
-		}
-	}
-
-	private int getAppliedFiltersCount(@Nullable SearchWord word) {
-		PoiUIFilter filter = getAppliedFiltersSource(word);
-		if (filter == null) {
-			return 0;
-		}
-		String filterByName = currentCategoryFilterParams;
-		if (Algorithms.isBlank(filterByName)) {
-			return 0;
-		}
-		int count = 0;
-		StringBuilder nameFilter = new StringBuilder();
-		Map<String, ?> poiAdditionals = filter.getPoiAdditionals();
-		for (String param : getAppliedFilterParams(filter, filterByName)) {
-			if (isAppliedPoiAdditional(param, poiAdditionals) || isAppliedOpeningHoursFilter(param)) {
-				count++;
-			} else {
-				if (nameFilter.length() > 0) {
-					nameFilter.append(' ');
-				}
-				nameFilter.append(param);
-			}
-		}
-		return nameFilter.length() > 0 ? count + 1 : count;
-	}
-
-	@NonNull
-	private List<String> getAppliedFilterParams(@NonNull PoiUIFilter filter, @NonNull String filterByName) {
-		List<String> params = new ArrayList<>();
-		if (!Algorithms.isBlank(filterByName)) {
-			params.addAll(Arrays.asList(filterByName.trim().split("\\s+")));
-		}
-		String savedFilterByName = filter.getSavedFilterByName();
-		if (!Algorithms.isBlank(savedFilterByName)) {
-			for (String param : savedFilterByName.trim().split("\\s+")) {
-				params.remove(param);
-			}
-		}
-		return params;
-	}
-
-	@Nullable
-	private PoiUIFilter getAppliedFiltersSource(@Nullable SearchWord word) {
-		if (word != null && word.getResult() != null && word.getResult().object instanceof PoiUIFilter filter) {
-			return filter;
-		}
-		String filterId = getCurrentSearchFilterId();
-		return filterId != null ? app.getPoiFilters().getFilterById(filterId) : null;
-	}
-
-	private boolean isAppliedPoiAdditional(@NonNull String param, @Nullable Map<String, ?> poiAdditionals) {
-		if (poiAdditionals == null || poiAdditionals.isEmpty()) {
-			return false;
-		}
-		String key = param.replace('_', ':').toLowerCase(Locale.ROOT);
-		return poiAdditionals.containsKey(param) || poiAdditionals.containsKey(key);
-	}
-
-	private boolean isAppliedOpeningHoursFilter(@NonNull String param) {
-		String open = getString(R.string.shared_string_is_open).replace(' ', '_').toLowerCase(Locale.ROOT);
-		String open24 = getString(R.string.shared_string_is_open_24_7).replace(' ', '_').toLowerCase(Locale.ROOT);
-		return param.equals(open) || param.equals(open24);
-	}
-
-	@NonNull
-	private List<ChipsLayout.DropdownItem> getSearchAroundOptions() {
-		List<ChipsLayout.DropdownItem> options = new ArrayList<>();
-		SearchAroundOption selectedOption = getSelectedSearchAroundOption();
-		if (isMapCenterSearchAroundAvailable()) {
-			options.add(new ChipsLayout.DropdownItem(
-					SearchAroundOption.MAP_CENTER.ordinal(),
-					0,
-					getString(SearchAroundOption.MAP_CENTER.titleId),
-					getMapCenterDistanceDescription(),
-					selectedOption == SearchAroundOption.MAP_CENTER));
-		}
-		options.add(new ChipsLayout.DropdownItem(
-				SearchAroundOption.MY_LOCATION.ordinal(),
-				0,
-				getString(SearchAroundOption.MY_LOCATION.titleId),
-				getString(R.string.search_around_my_location_description),
-				selectedOption == SearchAroundOption.MY_LOCATION));
-		if (spatialSearchLocation != null) {
-			options.add(new ChipsLayout.DropdownItem(
-					SearchAroundOption.SPATIAL_LOCATION.ordinal(),
-					0,
-					getSearchAroundOptionTitle(SearchAroundOption.SPATIAL_LOCATION),
-					null,
-					selectedOption == SearchAroundOption.SPATIAL_LOCATION));
-		}
-		return options;
 	}
 
 	private void onSearchAroundOptionSelected(@NonNull SearchAroundOption option) {
@@ -1631,17 +1701,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			searchQuery = text;
 			runSearch(text, preserveSelectedPoiTypeNames);
 		}
-	}
-
-	@NonNull
-	private List<ChipsLayout.DropdownItem> getSortOptions() {
-		List<ChipsLayout.DropdownItem> options = new ArrayList<>();
-		for (SortByOption option : new SortByOption[] {SortByOption.NEAREST, SortByOption.RELEVANCE}) {
-			boolean enabled = !isNearestPoiSearch() || option == SortByOption.NEAREST;
-			options.add(new ChipsLayout.DropdownItem(
-					option.ordinal(), 0, getString(option.titleId), null, selectedSortByOption == option, enabled));
-		}
-		return options;
 	}
 
 	private void onSortOptionSelected(@NonNull SortByOption option) {
@@ -1769,7 +1828,8 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		}
 		outState.putBoolean(QUICK_SEARCH_TOOLBAR_VISIBLE_KEY, toolbarVisible);
 		String activeCategoryFilterId = searchUICore != null && searchUICore.getPhrase() != null
-				? getActiveCategorySearchFilterId(searchUICore.getPhrase().getLastSelectedWord())
+				? (currentSearchFilterId != null ? currentSearchFilterId
+						: getSearchFilterId(searchUICore.getPhrase().getLastSelectedWord()))
 				: currentSearchFilterId;
 		outState.putBoolean(QUICK_SEARCH_CATEGORY_SEARCH_BY_FILTER_KEY,
 				categorySearchByFilter || activeCategoryFilterId != null);
@@ -2553,9 +2613,6 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 						results = new ArrayList<>();
 						showApiResults(searchApi, apiResults, phrase, hasRegionCollection, resultListener);
 						switch (processTopIndexAfterLoad) {
-							case FILTER:
-								app.runInUIThread(() -> onFilterChipClick());
-								break;
 							case MAP:
 								app.runInUIThread(() -> onShowOnMapButtonClick());
 								break;
@@ -2828,12 +2885,18 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	}
 
 	public void replaceQueryWithUiFilter(PoiUIFilter filter, String nameFilter) {
+		replaceQueryWithUiFilter(filter, nameFilter, false);
+	}
+
+	private void replaceQueryWithUiFilter(PoiUIFilter filter, String nameFilter, boolean keepKinds) {
 		SearchPhrase searchPhrase = searchUICore.getPhrase();
 		if (searchPhrase.isLastWord(POI_TYPE)) {
 			categorySearchByFilter = true;
 			currentSearchFilterId = filter.getFilterId();
 			currentCategoryFilterParams = filter.getFilterByName();
-			selectedResultPoiTypeNames.clear();
+			if (!keepKinds) {
+				selectedResultPoiTypeNames.clear();
+			}
 			poiFilterApplied = true;
 			SearchResult sr = searchPhrase.getLastSelectedWord().getResult();
 			sr.object = filter;
@@ -2847,7 +2910,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			updateToolbarButton();
 			updateTopFilterChips();
 			applySelectedSortSetting();
-			runCoreSearch(txt, false, false);
+			runCoreSearch(txt, false, false, keepKinds);
 		}
 	}
 
@@ -3159,7 +3222,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		historySearchFragment.setSelectionMode(selectionMode, position);
 		tabToolbarView.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
 		setButtonToolbarVisible(false);
-		toolbar.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+		filterHead.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
 		toolbarEdit.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
 		viewPager.setSwipeLocked(selectionMode);
 	}
@@ -3385,7 +3448,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		toolbarEdit.setVisibility(View.GONE);
 		searchEditText.setHint(R.string.popular_places);
 		searchEditText.setEnabled(false);
-		toolbar.setVisibility(View.VISIBLE);
+		filterHead.setVisibility(View.VISIBLE);
 	}
 
 	private void renderPopularPlaces(boolean append) {

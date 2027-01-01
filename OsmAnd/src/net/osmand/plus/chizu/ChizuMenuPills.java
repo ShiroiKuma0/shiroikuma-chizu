@@ -45,12 +45,17 @@ public final class ChizuMenuPills {
 
 	@ColorInt
 	public static int accent(@NonNull Context c) {
-		return ChizuTheme.getColor(c, ChizuTheme.Slot.ACCENT);
+		return ChizuRoles.color(c, "menu_text");
+	}
+
+	@ColorInt
+	public static int frame(@NonNull Context c) {
+		return ChizuRoles.color(c, "menu_frame");
 	}
 
 	@ColorInt
 	public static int background(@NonNull Context c) {
-		return ChizuTheme.getColor(c, ChizuTheme.Slot.BACKGROUND);
+		return ChizuRoles.color(c, "menu_ground");
 	}
 
 	/** The warning role: what deletes. */
@@ -59,10 +64,10 @@ public final class ChizuMenuPills {
 		return ChizuTheme.getColor(c, ChizuTheme.Slot.MENU_DELETE);
 	}
 
-	/** A group divider: 70 % of the way from the background to the accent, opaque. */
+	/** A group divider: by default 70 % of the way from the background to the accent, opaque. */
 	@ColorInt
 	public static int divider(@NonNull Context c) {
-		return ColorUtils.blendARGB(background(c), accent(c), 0.70f);
+		return ChizuRoles.color(c, "menu_line");
 	}
 
 	/** A switch that is off: 55 % of the way from the background to the text, opaque — darker, not faded. */
@@ -98,25 +103,142 @@ public final class ChizuMenuPills {
 	}
 
 	/** The row opens a dialog, a picker or a screen: its title ends in an ellipsis. */
-	public static boolean opens(@Nullable CharSequence title) {
+	public static boolean opens(@NonNull Context c, @Nullable CharSequence title) {
 		if (title == null) {
 			return false;
 		}
 		String t = title.toString().trim();
-		return t.endsWith("…") || t.endsWith("...");
+		if (t.endsWith("…") || t.endsWith("...")) {
+			return true;
+		}
+		for (int id : OPENS) {
+			if (t.equals(c.getString(id))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
-	/** The icon's colour by what the row does: red deletes, orange copies/shares/exports, the accent for the rest. */
-	@ColorInt
-	public static int iconColor(@NonNull Context c, @Nullable CharSequence title, boolean destructive) {
-		if (destructive) {
-			return warning(c);
+	/** 5.6.0+014: menu rows that lead to a screen, a dialog or another app although their titles do not say so. */
+	private static final int[] OPENS = {R.string.shared_string_rename, R.string.shared_string_edit,
+			R.string.shared_string_move, R.string.shared_string_share, R.string.shared_string_export,
+			R.string.shared_string_import, R.string.shared_string_settings, R.string.shared_string_details,
+			R.string.shared_string_help, R.string.shared_string_open, R.string.shared_string_appearance,
+			R.string.change_appearance, R.string.shared_string_show_on_map, R.string.show_track_on_map,
+			R.string.analyze_on_map, R.string.add_new_folder, R.string.add_smart_folder, R.string.add_online_source,
+			R.string.add_to_track, R.string.copy_from_other_profile, R.string.copy_from, R.string.sort_subfolders,
+			R.string.organize_by, R.string.open_in_browser, R.string.gallery_open_in, R.string.edit_filter,
+			R.string.info_button, R.string.poi_context_menu_modify, R.string.poi_context_menu_modify_osm_change,
+			R.string.context_menu_item_open_note, R.string.context_menu_item_modify_note,
+			R.string.context_menu_item_create_poi, R.string.send_logcat_log, R.string.send_crash_log,
+			R.string.share_link, R.string.share_as_file, R.string.route_parameters_info, R.string.astro_go_to_map};
+
+	/** What a row does, told by the words of its title: menu items and list rows carry no flag for it. */
+	@NonNull
+	private static ChizuRowIcons.Role role(@NonNull Context c, @Nullable CharSequence title) {
+		if (isDestructive(c, title)) {
+			return ChizuRowIcons.Role.DELETE;
 		}
 		if (says(c, title, R.string.shared_string_share, R.string.shared_string_export, R.string.shared_string_copy,
-				R.string.shared_string_save, R.string.shared_string_download)) {
-			return ChizuTheme.getColor(c, ChizuTheme.Slot.MENU_SHARE);
+				R.string.shared_string_save, R.string.shared_string_download, R.string.shared_string_import,
+				R.string.upload_local_versions, R.string.download_cloud_versions)) {
+			return ChizuRowIcons.Role.SHARE;
 		}
-		return accent(c);
+		if (says(c, title, R.string.shared_string_reset, R.string.shared_string_refresh, R.string.shared_string_update,
+				R.string.shared_string_restore, R.string.shared_string_undo, R.string.shared_string_reload)) {
+			return ChizuRowIcons.Role.CONNECT;
+		}
+		if (says(c, title, R.string.shared_string_send, R.string.send_report)) {
+			return ChizuRowIcons.Role.MESSAGE;
+		}
+		if (says(c, title, R.string.shared_string_hide, R.string.shared_string_disable)) {
+			return ChizuRowIcons.Role.BLOCK;
+		}
+		return ChizuRowIcons.Role.VIEW;
+	}
+
+	/** The icon's colour by what the row does; the accent for what opens, shows or sets. */
+	@ColorInt
+	public static int iconColor(@NonNull Context c, @Nullable CharSequence title, boolean destructive) {
+		ChizuRowIcons.Role role = destructive ? ChizuRowIcons.Role.DELETE : role(c, title);
+		if (role == ChizuRowIcons.Role.VIEW || role == ChizuRowIcons.Role.DELETE && !destructive) {
+			return ChizuRoles.color(c, "menu_view");
+		}
+		return role.color(c);
+	}
+
+	/**
+	 * 5.6.0+014: a row's icon in a drawer, a list of actions or a bottom sheet, in the colour of what the row
+	 * does. A row that merely opens, shows or sets keeps the colour its screen gave it.
+	 */
+	@Nullable
+	public static Drawable byRole(@NonNull Context c, @Nullable Drawable icon, @Nullable CharSequence title) {
+		ChizuRowIcons.Role role = icon == null ? ChizuRowIcons.Role.VIEW : role(c, title);
+		if (role == ChizuRowIcons.Role.VIEW) {
+			return icon;
+		}
+		Drawable own = icon.getConstantState() == null ? icon.mutate() : icon.getConstantState().newDrawable(c.getResources()).mutate();
+		own.setColorFilter(null);
+		own.setTint(role.color(c));
+		return own;
+	}
+
+	/** An action row without an icon gets the one of what it does; rows that merely choose keep none. */
+	public static void fillIcons(@NonNull Context c, @NonNull android.view.Menu menu) {
+		for (int i = 0; i < menu.size(); i++) {
+			android.view.MenuItem item = menu.getItem(i);
+			if (item.getIcon() != null || item.isCheckable()) {
+				continue;
+			}
+			switch (role(c, item.getTitle())) {
+				case DELETE:
+					item.setIcon(R.drawable.ic_action_delete_dark);
+					break;
+				case SHARE:
+					item.setIcon(R.drawable.ic_action_export);
+					break;
+				case CONNECT:
+					item.setIcon(R.drawable.ic_action_reset);
+					break;
+				case BLOCK:
+					item.setIcon(R.drawable.ic_action_hide);
+					break;
+				default:
+					if (opens(c, item.getTitle())) {
+						item.setIcon(R.drawable.ic_action_settings);
+					}
+			}
+		}
+	}
+
+	/**
+	 * How far a menu has to be moved up so that it uses the whole height of the screen before it scrolls: a
+	 * stock popup is given only the larger of the room above and the room below its anchor.
+	 */
+	public static int missingBelow(@NonNull android.view.View anchor, @NonNull android.view.Menu menu) {
+		float d = anchor.getResources().getDisplayMetrics().density;
+		int row = Math.round((48 + 2 * PILL_MARGIN_DP) * d);
+		int needed = Math.round(16 * d);
+		for (int i = 0; i < menu.size(); i++) {
+			if (menu.getItem(i).isVisible()) {
+				needed += menu.getItem(i).isCheckable() ? Math.round(TOGGLE_HEIGHT_DP * d) : row;
+			}
+		}
+		Rect screen = new Rect();
+		anchor.getWindowVisibleDisplayFrame(screen);
+		int[] at = new int[2];
+		anchor.getLocationOnScreen(at);
+		int below = screen.bottom - at[1] - anchor.getHeight();
+		int above = at[1] - screen.top;
+		if (needed <= Math.max(below, above)) {
+			return 0;
+		}
+		return Math.min(needed, screen.height()) - below;
+	}
+
+	/** Shows an AppCompat popup menu with its icons, and with the whole height of the screen at its disposal. */
+	public static void show(@NonNull androidx.appcompat.widget.PopupMenu popup, @NonNull android.view.View anchor) {
+		androidx.appcompat.widget.ChizuPopupBridge.show(popup, anchor);
 	}
 
 	/** The outlined switch as a drawable; it follows {@code state_checked}. */
@@ -201,27 +323,26 @@ public final class ChizuMenuPills {
 		}
 	}
 
-	/**
-	 * The theme's switch for the fork's own pages and menus: a {@link SwitchCompat} whose track is the
-	 * outlined pill with its dot and whose thumb is nothing, so it is never filled. {@code small} is the
-	 * menu size (44 × 24 dp), else 52 × 28 dp.
-	 */
+	/** The theme's switch for the fork's own pages and menus; {@code small} is the menu size. */
 	@NonNull
 	public static SwitchCompat newSwitch(@NonNull Context c, boolean small) {
+		SwitchCompat toggle = new ChizuSwitch(c, null);
+		if (small) {
+			dressSwitch(toggle, true);
+		}
+		return toggle;
+	}
+
+	/**
+	 * Makes a switch the outlined pill with its dot: the track is the whole drawing and the thumb is nothing,
+	 * so it is never filled. 44 × 24 dp when {@code small}, else 52 × 28 dp.
+	 */
+	static void dressSwitch(@NonNull SwitchCompat toggle, boolean small) {
+		Context c = toggle.getContext();
 		float d = c.getResources().getDisplayMetrics().density;
 		int w = Math.round((small ? 44 : 52) * d);
 		int h = Math.round((small ? 24 : 28) * d);
-		SwitchCompat toggle = new SwitchCompat(c) {
-			@Override
-			public void setThumbTintList(@Nullable android.content.res.ColorStateList tint) {
-				// the outlined switch has its own colours
-			}
-
-			@Override
-			public void setTrackTintList(@Nullable android.content.res.ColorStateList tint) {
-			}
-		};
-		ColorDrawable thumb = new ColorDrawable(Color.TRANSPARENT) {
+		toggle.setThumbDrawable(new ColorDrawable(Color.TRANSPARENT) {
 			@Override
 			public int getIntrinsicWidth() {
 				return w / 2;
@@ -231,13 +352,11 @@ public final class ChizuMenuPills {
 			public int getIntrinsicHeight() {
 				return h;
 			}
-		};
-		toggle.setThumbDrawable(thumb);
-		toggle.setTrackDrawable(new SwitchDrawable(accent(c), switchOff(c), w, h, Math.round(2 * d)));
+		});
+		toggle.setTrackDrawable(new SwitchDrawable(ChizuRoles.color(c, "switch_on"), switchOff(c), w, h, Math.round(2 * d)));
 		toggle.setSwitchMinWidth(w);
 		toggle.setMinHeight(0);
 		toggle.setMinimumHeight(0);
 		toggle.setBackground(null);
-		return toggle;
 	}
 }

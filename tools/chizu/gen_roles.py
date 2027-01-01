@@ -5,6 +5,8 @@ One table, below: every item of OsmAnd's UI that has a colour of its own, the se
 is set in, the rule its default follows, and its label in English and Japanese. A row names an OsmAnd
 colour: a bare name stands for the pair ‹name›_dark / ‹name›_light, which one role feeds alike (白い熊,
 2026-11-24: always black-yellow, whichever theme is on); names after “=” are fed exactly as written.
+A row with “= -” belongs to one of the fork's own surfaces and feeds no colour name: the code asks for it
+by its key (ChizuRoles.color).
 
 Writes, from the repository root:
   OsmAnd/src/net/osmand/plus/chizu/ChizuRoleTable.java
@@ -19,10 +21,120 @@ Rules (the default, derived in code from the foundation colours of the UI page):
 """
 import re, sys
 
-SECTIONS = ["text", "buttons", "controls", "lists", "bars", "menus", "mapw", "nav", "charts", "keys", "msgs",
-            "scheme", "extras"]
+SECTIONS = ["page", "text", "buttons", "controls", "lists", "bars", "dialogs", "tabs", "menus", "mapw", "nav",
+            "charts", "keys", "msgs", "scheme", "extras", "filters", "files"]
 
 T = r"""
+# ---- the fork's own surfaces, asked for by key
+page | heading = - | A | Section heading: text | 見出し: 文字
+page | heading_rule = - | A | Section heading: underline | 見出し: 下線
+page | subheading = - | A | Sub-heading: text and underline | 小見出し: 文字と下線
+page | section_divider = - | M70 | Line between sections | セクションの間の線
+page | chip_text = - | A | Index chip: text | 目次のチップ: 文字
+page | chip_frame = - | A | Index chip: frame | 目次のチップ: 枠
+page | search_text = - | T | Search field: text | 検索欄: 文字
+page | search_hint = - | D | Search field: hint | 検索欄: 入力例
+page | search_frame = - | A | Search field: frame and icons | 検索欄: 枠とアイコン
+page | row_label = - | T | Row: label | 行: ラベル
+page | row_note = - | D | Row: explanation | 行: 説明
+page | row_rule = - | D | Row: line at the left | 行: 左の線
+page | row_value = - | D | Row: value | 行: 値
+page | swatch_frame = - | L | Colour swatch: frame | 色見本: 枠
+buttons | pill_text = - | A | Pill button: text | ピルボタン: 文字
+buttons | pill_frame = - | A | Pill button: frame | ピルボタン: 枠
+buttons | pill_ground = - | G | Pill button: ground | ピルボタン: 地
+controls | switch_on = - | A | Switch, on | スイッチ（オン）
+controls | mark_on = - | A | Selection mark, chosen | 選択の印（選択中）
+controls | mark_off = - | M55 | Selection mark, not chosen | 選択の印（選択していない）
+controls | slider_fill = - | A | Slider: knob and filled part | スライダー: つまみと左側
+controls | slider_track = - | M40 | Slider: rest of the track | スライダー: 溝
+filters | fl_field_frame = - | A | Search field: frame | 検索欄: 枠
+filters | fl_field_text = - | T | Search field: text and icons | 検索欄: 文字とアイコン
+filters | fl_field_hint = - | D | Search field: hint | 検索欄: 入力例
+filters | fl_count_found = - | A | Count: found | 件数: 見つかった数
+filters | fl_count_total = - | D | Count: total | 件数: 全体の数
+filters | fl_base = - | A | “All”, “Sort by” and the buttons | 「すべて」・並べ替え・ボタン
+filters | fl_chip_text = - | T | Chip: text | チップ: 文字
+filters | fl_badge_ground = - | A | Number of filters on: ground | オンの数のバッジ: 地
+filters | fl_badge_text = - | O | Number of filters on: digits | オンの数のバッジ: 数字
+filters | fl_panel_frame = - | A | Fold-under: frame | 折りたたみ欄: 枠
+filters | fl_panel_ground = - | G | Fold-under: ground | 折りたたみ欄: 地
+filters | fl_help = - | D | Fold-under: help line | 折りたたみ欄: 説明の行
+filters | fl_drop_mark = - | A | Where a carried chip lands | 運んだチップの置き場所
+filters | fl_dark_outline = - | K #8C8C00 | Outline of a group too dark to see | 暗くて見えないグループの縁
+filters | fl_green = - | K #00A550 | Green: what is on or open now | 緑: 今、表示中・営業中のもの
+filters | fl_orange = - | K #FF8000 | Orange: kinds | 橙: 種類
+filters | fl_blue = - | K #0066FF | Heavy blue | 濃い青
+filters | fl_light_blue = - | K #00B0FF | Light blue: ranges, offers, my data | 水色: 範囲・設備・マイデータ
+filters | fl_rose = - | K #FF3D7F | Rose: recording and sensors | 薔薇色: 記録中・センサー
+files | file_surround = - | G70 | The app around the dialog | ダイアログの周りのアプリ
+files | file_save = - | K #FF8000 | Saving: icon | 保存: アイコン
+files | file_open = - | K #00B0FF | Opening a file: icon | ファイルを開く: アイコン
+files | file_directory = - | K #0066FF | Directory: icon | ディレクトリ: アイコン
+files | file_name = - | K #00B0FF | File name: icon | ファイル名: アイコン
+files | file_field_frame = - | A | Field: frame | 入力欄: 枠
+files | file_field_text = - | T | Field: text | 入力欄: 文字
+files | file_field_cursor = - | A | Field: cursor | 入力欄: カーソル
+files | file_box_frame = - | M70 | Path and list: frame | 場所と一覧: 枠
+files | file_tool = - | A | Tools: search, order, look and hidden ones, above the path | ツール: 検索・並び順・表示形式・隠しファイル
+files | file_room = - | A | Storage bar: used part | ストレージの棒: 使用分
+files | file_room_track = - | M40 | Storage bar: rest | ストレージの棒: 残り
+files | file_room_low = - | K #FF5252 | Storage bar: less than a tenth is free | ストレージの棒: 空きが一割未満
+files | file_entry = - | T | Entry: name | 項目: 名前
+files | file_entry_note = - | D | Entry: date and size | 項目: 日時と大きさ
+files | file_back = - | M55 | Files that cannot be taken | 選べないファイル
+files | file_mark = - | A | Marked file: frame | 選んだファイル: 枠
+files | file_row_line = - | M30 | The thin line between two entries of the list | 一覧の項目の間の細い線
+files | file_grip = - | A | The grip at the right edge of a long list | 長い一覧の右端のつまみ
+files | search_name = - | K #FF3D7F | Search: by name | 検索: 名前
+files | search_tags = - | K #00B0FF | Search: tags | 検索: タグ
+files | search_regex = - | K #FF8000 | Search: regular expression | 検索: 正規表現
+files | search_how = - | K #0066FF | Search: how to search | 検索: 使い方
+files | found_kinds = - | K #0066FF | Found: heading of the kinds | 検索結果: 種類の見出し
+files | found_codes = - | A | Found: codes | 検索結果: コード
+files | found_years = - | K #FF8000 | Found: years | 検索結果: 年
+files | found_directories = - | K #FFFFFF | Found: directories | 検索結果: ディレクトリ
+files | found_pictures = - | K #00B0FF | Found: pictures | 検索結果: 画像
+files | found_videos = - | K #FF3D7F | Found: videos | 検索結果: 動画
+files | found_audio = - | K #FF8000 | Found: audio | 検索結果: 音声
+files | found_documents = - | A | Found: documents | 検索結果: 文書
+files | found_archives = - | M55 | Found: archives | 検索結果: アーカイブ
+files | found_apps = - | K #FF0000 | Found: apps | 検索結果: アプリ
+files | found_other = - | K #808080 | Found: other | 検索結果: その他
+dialogs | dialog_ground = chizu_dialog_ground | G | Dialog: ground | ダイアログ: 地
+dialogs | dialog_frame = chizu_dialog_border | L | Dialog: frame | ダイアログ: 枠
+dialogs | dialog_title = chizu_dialog_title | T | Dialog: title | ダイアログ: 題
+dialogs | dialog_text = chizu_dialog_text | T | Dialog: text | ダイアログ: 本文
+dialogs | dialog_note = chizu_dialog_note | D | Dialog: secondary text | ダイアログ: 補助の文字
+dialogs | dialog_line = - | M70 | Dialog: line between rows | ダイアログ: 行の間の線
+dialogs | dialog_caution = - | K #FF8000 | Dialog: note of caution | ダイアログ: 注意書き
+dialogs | count_text = - | D | Floating count: digits | 浮かぶ件数: 数字
+dialogs | count_ground = - | G | Floating count: ground | 浮かぶ件数: 地
+dialogs | scroll_grip = - | A | Scroll bar: grip | スクロールバー: つまみ
+dialogs | scroll_line = - | M40 | Scroll bar: line | スクロールバー: 線
+tabs | tab_label = - | A | Shown tab: label | 表示中のタブ: ラベル
+tabs | tab_dim = - | M70 | Tabs behind: label | 後ろのタブ: ラベル
+tabs | tab_frame = - | A | Tab: frame | タブ: 枠
+tabs | tab_ground = - | G | Tab bar: ground | タブバー: 地
+menus | menu_ground = chizu_menu_ground | G | Menu: ground | メニュー: 地
+menus | menu_edge = chizu_menu_edge | L | Menu: frame | メニュー: 枠
+menus | menu_text = - | A | Menu row: text | メニューの行: 文字
+menus | menu_frame = - | A | Menu row: frame | メニューの行: 枠
+menus | menu_view = - | A | Menu icon: opens, shows, sets | メニューのアイコン: 開く・表示・設定
+menus | menu_line = - | M70 | Menu: line between groups | メニュー: 区切り線
+mapw | mappill_ground = - | G | Pill over the map: ground | 地図上のピル: 地
+mapw | mappill_text = - | T | Pill over the map: text | 地図上のピル: 文字
+mapw | mappill_frame = - | A | Pill over the map: frame | 地図上のピル: 枠
+mapw | wifi_line = - | A | Wi-Fi places on the map: line | 地図上の Wi-Fi の場所: 線
+mapw | wifi_edge = - | G | Wi-Fi places on the map: edge | 地図上の Wi-Fi の場所: 縁
+nav | route_strip_text = - | T | Route figures: text | 経路の数値: 文字
+nav | route_strip_ground = - | G85 | Route figures: ground | 経路の数値: 地
+nav | recalc_arc = - | A | Recalculation ring: arc | 再計算の輪: 弧
+nav | recalc_track = - | G80 | Recalculation ring: track | 再計算の輪: 溝
+msgs | hint_ground = - | G | Hint of a held icon: ground | 長押しのヒント: 地
+msgs | hint_text = - | T | Hint of a held icon: text | 長押しのヒント: 文字
+msgs | hint_frame = - | L | Hint of a held icon: frame | 長押しのヒント: 枠
+msgs | warning_text = - | K #FF5252 | Warning line | 警告の行
 # ---- text and icons
 text | text_color_tab_active | T | Active tab: text | 選択中のタブ: 文字
 text | icon_color_inverse | T | Icon on a coloured ground | 色付きの地の上のアイコン
@@ -257,6 +369,7 @@ astro_card_value | text | A | #FF9800 | Visibility card: value | 見え方のカ
 def parse():
     table = re.sub(r"\| M(\d\d) \|", r"| X\1 |", T)  # “M” is two characters with its number: read it as X
     src = open("OsmAnd/res/values/colors.xml", encoding="utf-8").read()
+    src += open("OsmAnd/res/values/chizu_colors.xml", encoding="utf-8").read()
     cols = dict(re.findall(r'<color name="([^"]+)">([^<]+)</color>', src))
 
     def literal(name):
@@ -284,7 +397,7 @@ def parse():
         assert section in SECTIONS, line
         if "=" in names:
             key, rest = [p.strip() for p in names.split("=")]
-            res = rest.split()
+            res = [] if rest == "-" else rest.split()
         else:
             key, res = names, [names + "_dark", names + "_light"]
         assert key not in keys, "twice: " + key
@@ -293,6 +406,10 @@ def parse():
             assert r in cols, "no such colour: " + r
             assert r not in fed, "%s is fed by %s and %s" % (r, fed[r], key)
             fed[r] = key
+        own = re.fullmatch(r"K #([0-9A-F]{6})", rule)
+        if own:
+            roles.append((key, section, "KEEP", 0.0, "0xFF" + own.group(1), res, en, ja))
+            continue
         m = re.fullmatch(r"([GTDAILOKX])(\d\d)?", rule)
         assert m, "rule? " + line
         kind, arg = m.group(1), m.group(2)

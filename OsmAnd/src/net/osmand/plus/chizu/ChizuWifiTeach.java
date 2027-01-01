@@ -71,7 +71,6 @@ public final class ChizuWifiTeach {
 			return;
 		}
 		float d = activity.getResources().getDisplayMetrics().density;
-		int accent = ChizuTheme.getColor(activity, ChizuTheme.Slot.ACCENT);
 
 		LinearLayout box = new LinearLayout(activity);
 		box.setOrientation(LinearLayout.VERTICAL);
@@ -79,11 +78,11 @@ public final class ChizuWifiTeach {
 
 		TextView hint = new TextView(activity);
 		hint.setText(R.string.chizu_wifi_teach_hint);
-		hint.setTextColor(accent);
+		hint.setTextColor(ChizuRoles.color(activity, "mappill_text"));
 		hint.setTextSize(14);
 		hint.setGravity(Gravity.CENTER);
 		GradientDrawable hintBg = new GradientDrawable();
-		hintBg.setColor(Color.BLACK);
+		hintBg.setColor(ChizuRoles.color(activity, "mappill_ground"));
 		hintBg.setCornerRadius(12 * d);
 		hint.setBackground(hintBg);
 		hint.setPadding(Math.round(14 * d), Math.round(8 * d), Math.round(14 * d), Math.round(8 * d));
@@ -168,10 +167,10 @@ public final class ChizuWifiTeach {
 		Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
 		edge.setStyle(Paint.Style.STROKE);
 		edge.setStrokeCap(Paint.Cap.ROUND);
-		edge.setColor(Color.BLACK);
+		edge.setColor(ChizuRoles.color(app, "wifi_edge"));
 		edge.setStrokeWidth(5 * d);
 		Paint line = new Paint(edge);
-		line.setColor(0xFFFFFF00);
+		line.setColor(ChizuRoles.color(app, "wifi_line"));
 		line.setStrokeWidth(2 * d);
 		for (Paint paint : new Paint[] {edge, line}) {
 			canvas.drawLine(p.x - arm, p.y, p.x - hole, p.y, paint);
@@ -181,9 +180,9 @@ public final class ChizuWifiTeach {
 			canvas.drawCircle(p.x, p.y, 14 * d, paint);
 		}
 		Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-		dot.setColor(Color.BLACK);
+		dot.setColor(ChizuRoles.color(app, "wifi_edge"));
 		canvas.drawCircle(p.x, p.y, 2.2f * d, dot);
-		dot.setColor(0xFFFFFF00);
+		dot.setColor(ChizuRoles.color(app, "wifi_line"));
 		canvas.drawCircle(p.x, p.y, 1.2f * d, dot);
 	}
 
@@ -341,13 +340,12 @@ public final class ChizuWifiTeach {
 	@NonNull
 	private static TextView pill(@NonNull Context c, @NonNull String title, boolean main) {
 		float d = c.getResources().getDisplayMetrics().density;
-		int accent = ChizuTheme.getColor(c, ChizuTheme.Slot.ACCENT);
 		TextView pill = new TextView(c);
 		pill.setText(title);
-		pill.setTextColor(accent);
+		pill.setTextColor(ChizuRoles.color(c, "mappill_text"));
 		pill.setTextSize(17);
 		pill.setTypeface(Typeface.DEFAULT, main ? Typeface.BOLD : Typeface.NORMAL);
-		pill.setBackground(ChizuPills.drawable(c, accent, Color.BLACK, main));
+		pill.setBackground(ChizuPills.drawable(c, ChizuRoles.color(c, "mappill_frame"), ChizuRoles.color(c, "mappill_ground"), main));
 		pill.setPadding(Math.round(22 * d), Math.round(11 * d), Math.round(22 * d), Math.round(11 * d));
 		pill.setClickable(true);
 		pill.setFocusable(true);

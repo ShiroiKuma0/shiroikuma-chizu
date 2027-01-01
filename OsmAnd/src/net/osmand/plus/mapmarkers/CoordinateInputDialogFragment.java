@@ -834,7 +834,7 @@ public class CoordinateInputDialogFragment extends BaseFullScreenDialogFragment 
 						}
 						return false;
 					});
-					popupMenu.show();
+					net.osmand.plus.chizu.ChizuMenuPills.show(popupMenu, inputEditText);
 				}
 				return true;
 			} else {

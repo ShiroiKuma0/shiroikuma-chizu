@@ -23,4 +23,11 @@
 		cannot silently erase the outline of every dialog in the app.
 	-->
 	<color name="chizu_dialog_border">#FFFF00</color>
+	<!-- 5.6.0+014: the rest of a stock dialog and of a popup menu, each fed from a role of its own -->
+	<color name="chizu_dialog_ground">#000000</color>
+	<color name="chizu_dialog_title">#FFFF00</color>
+	<color name="chizu_dialog_text">#FFFF00</color>
+	<color name="chizu_dialog_note">#C8C800</color>
+	<color name="chizu_menu_ground">#000000</color>
+	<color name="chizu_menu_edge">#FFFF00</color>
 </resources>

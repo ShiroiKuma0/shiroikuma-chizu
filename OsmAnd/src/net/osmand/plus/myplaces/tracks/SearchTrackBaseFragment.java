@@ -27,6 +27,8 @@ import net.osmand.plus.OsmAndLocationProvider.OsmAndCompassListener;
 import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener;
 import net.osmand.plus.R;
 import net.osmand.plus.base.BaseFullScreenDialogFragment;
+import net.osmand.plus.chizu.ChizuFilterHead;
+import net.osmand.plus.chizu.ChizuTrackFilters;
 import net.osmand.plus.configmap.tracks.SearchTracksAdapter;
 import net.osmand.plus.configmap.tracks.SortByBottomSheet;
 import net.osmand.shared.gpx.TrackItem;
@@ -42,6 +44,7 @@ import net.osmand.plus.utils.AndroidUtils;
 import net.osmand.plus.utils.ColorUtilities;
 import net.osmand.plus.widgets.tools.SimpleTextWatcher;
 import net.osmand.shared.gpx.enums.TracksSortScope;
+import net.osmand.shared.gpx.filters.FilterChangedListener;
 import net.osmand.util.MapUtils;
 
 import java.util.ArrayList;
@@ -49,13 +52,17 @@ import java.util.List;
 import java.util.Set;
 
 public abstract class SearchTrackBaseFragment extends BaseFullScreenDialogFragment implements OsmAndCompassListener,
-		OsmAndLocationListener, TrackItemsContainer, SortTracksListener {
+		OsmAndLocationListener, TrackItemsContainer, SortTracksListener, FilterChangedListener {
 
 	protected final ItemsSelectionHelper<TrackItem> selectionHelper = new ItemsSelectionHelper<>();
 
 	protected SearchTracksAdapter adapter;
 	protected View clearSearchQuery;
 	protected EditText searchEditText;
+
+	// 白い熊 地図 5.6.0+016: the filter look above the list
+	protected ChizuFilterHead filterHead;
+	protected ChizuTrackFilters trackFilters;
 
 	protected boolean usedOnMap;
 	protected boolean selectionMode;
@@ -138,6 +145,8 @@ public abstract class SearchTrackBaseFragment extends BaseFullScreenDialogFragme
 		AndroidUtils.showSoftKeyboard(requireActivity(), searchEditText);
 		updateLocationUpdate();
 		setupFilterCallback();
+		((TracksSearchFilter) adapter.getFilter()).addFiltersChangedListener(this);
+		trackFilters.onFilterChanged(); // the filters may have been ready before the screen was
 	}
 
 	protected void setupFilterCallback() {
@@ -151,11 +160,11 @@ public abstract class SearchTrackBaseFragment extends BaseFullScreenDialogFragme
 		updateSearchQuery();
 		adapter.updateFilteredItems(filteredItems);
 		updateButtonsState();
+		trackFilters.update();
 	}
 
 	private void updateSearchQuery() {
-		searchEditText.setText(adapter.getCurrentSearchQuery());
-		searchEditText.setSelection(searchEditText.length());
+		filterHead.setQueryText(adapter.getCurrentSearchQuery());
 	}
 
 	public void setupSelectionHelper() {
@@ -189,25 +198,68 @@ public abstract class SearchTrackBaseFragment extends BaseFullScreenDialogFragme
 	}
 
 	protected void setupSearch(@NonNull View view) {
-		View searchContainer = view.findViewById(R.id.search_container);
-		clearSearchQuery = searchContainer.findViewById(R.id.clearButton);
+		// the head stands in the toolbar's place; the toolbar comes back for the selection mode only
+		View appbar = view.findViewById(R.id.appbar);
+		appbar.setVisibility(View.GONE);
+		clearSearchQuery = view.findViewById(R.id.search_container).findViewById(R.id.clearButton);
 		clearSearchQuery.setVisibility(View.GONE);
 		ImageButton backButton = view.findViewById(R.id.back_button);
 		backButton.setVisibility(View.VISIBLE);
 		backButton.setOnClickListener((v) -> dismiss());
-		searchEditText = searchContainer.findViewById(R.id.searchEditText);
-		searchEditText.setHint(R.string.search_track_by_name);
-		searchEditText.setTextColor(ContextCompat.getColor(app, R.color.card_and_list_background_light));
-		searchEditText.setHintTextColor(ContextCompat.getColor(app, R.color.white_50_transparent));
+
+		filterHead = new ChizuFilterHead(view.getContext(), "tracks");
+		filterHead.setId(R.id.chizu_filter_head);
+		filterHead.setBack(v -> dismiss());
+		searchEditText = filterHead.useOwnField(getString(R.string.chizu_fl_hint_tracks));
 		searchEditText.addTextChangedListener(new SimpleTextWatcher() {
 			@Override
 			public void afterTextChanged(Editable query) {
 				filterTracks(query.toString());
-				AndroidUiHelper.updateVisibility(clearSearchQuery, query.length() > 0);
-				adapter.notifyItemChanged(0);
 			}
 		});
-		clearSearchQuery.setOnClickListener((v) -> resetSearchQuery());
+		ViewGroup parent = (ViewGroup) appbar.getParent();
+		parent.addView(filterHead, parent.indexOfChild(appbar) + 1, new ViewGroup.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		filterHead.attachScrolling((RecyclerView) view.findViewById(R.id.recycler_view));
+		trackFilters = new ChizuTrackFilters(app, filterHead, new ChizuTrackFilters.Host() {
+			@NonNull
+			@Override
+			public TracksSearchFilter trackFilter() {
+				return (TracksSearchFilter) adapter.getFilter();
+			}
+
+			@Override
+			public int foundTracks() {
+				return adapter.getFilteredItems().size();
+			}
+
+			@NonNull
+			@Override
+			public TracksSortMode sortMode() {
+				return getTracksSortMode();
+			}
+
+			@Override
+			public void sortBy(@NonNull TracksSortMode mode) {
+				setTracksSortMode(mode, false);
+			}
+
+			@NonNull
+			@Override
+			public FragmentManager pickerManager() {
+				return getChildFragmentManager();
+			}
+
+			@Override
+			public boolean night() {
+				return nightMode;
+			}
+		});
+	}
+
+	@Override
+	public void onFilterChanged() {
+		trackFilters.onFilterChanged();
 	}
 
 	protected void resetSearchQuery() {
@@ -236,6 +288,7 @@ public abstract class SearchTrackBaseFragment extends BaseFullScreenDialogFragme
 	public void onPause() {
 		super.onPause();
 		stopLocationUpdate();
+		((TracksSearchFilter) adapter.getFilter()).removeFiltersChangedListener(this);
 	}
 
 	@Override

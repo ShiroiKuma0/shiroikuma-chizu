@@ -152,7 +152,7 @@ public class CoordinatesFormatFragment extends BaseCoordinateFormatFragment
 			}
 			return false;
 		});
-		popupMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(popupMenu, anchor);
 	}
 
 	private void dismiss() {

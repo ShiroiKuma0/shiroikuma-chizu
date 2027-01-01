@@ -956,9 +956,9 @@ public final class ChizuWifiLocator {
 		float d = app.getResources().getDisplayMetrics().density;
 		Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
 		edge.setStyle(Paint.Style.STROKE);
-		edge.setColor(Color.BLACK);
+		edge.setColor(ChizuRoles.color(app, "wifi_edge"));
 		Paint line = new Paint(edge);
-		line.setColor(0xFFFFFF00);
+		line.setColor(ChizuRoles.color(app, "wifi_line"));
 		double[] lat = covLat, lon = covLon;
 		int[] tier = covTier;
 		int w = box.getPixWidth(), h = box.getPixHeight();

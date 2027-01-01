@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import androidx.documentfile.provider.DocumentFile;
 
 import net.osmand.plus.OsmandApplication;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.util.Algorithms;
 
 import java.io.IOException;
@@ -37,7 +38,7 @@ class DocumentMediaTarget extends MediaTarget {
 	@NonNull
 	@Override
 	public OutputStream openOutputStream() throws IOException {
-		file = dir.createFile(getCreationMimeType(), getFileName());
+		file = ChizuFiles.create(dir, getCreationMimeType(), getFileName());
 		if (file == null) {
 			throw new IOException("Failed to create document file: " + getFileName());
 		}

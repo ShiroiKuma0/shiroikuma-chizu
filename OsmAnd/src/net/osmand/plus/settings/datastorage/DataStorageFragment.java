@@ -42,6 +42,7 @@ import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.activities.OsmandActionBarActivity;
 import net.osmand.plus.activities.RestartActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.download.DownloadActivity;
 import net.osmand.plus.download.ui.BannerAndDownloadFreeVersion;
 import net.osmand.plus.helpers.AndroidUiHelper;
@@ -413,9 +414,36 @@ public class DataStorageFragment extends BaseSettingsFragment implements FilesCo
 		changeButton.setVisible(visible);
 	}
 
+	private static final int CHIZU_DIRECTORY_REQUEST = 1017;
+
+	/** 白い熊 地図 +017: the chosen directory goes the way of the path that was typed. */
+	@Override
+	public void onActivityResult(int requestCode, int resultCode, @Nullable android.content.Intent data) {
+		if (requestCode != CHIZU_DIRECTORY_REQUEST) {
+			super.onActivityResult(requestCode, resultCode, data);
+			return;
+		}
+		File directory = data == null || resultCode != android.app.Activity.RESULT_OK ? null : ChizuFiles.path(data.getData());
+		StorageItem manuallySpecified = dataStorageHelper.getManuallySpecified();
+		Preference preference = manuallySpecified == null ? null : findPreference(manuallySpecified.getKey());
+		if (directory != null && preference != null) {
+			Bundle result = new Bundle();
+			result.putBoolean(SelectFolderBottomSheet.TAG, true);
+			result.putString(NEW_PATH, directory.getPath());
+			result.putBoolean(PATH_CHANGED, !directory.getPath().equals(currentDataStorage.getDirectory()));
+			onPreferenceChange(preference, result);
+		}
+	}
+
 	private void showFolderSelectionDialog() {
 		StorageItem manuallySpecified = dataStorageHelper.getManuallySpecified();
 		if (manuallySpecified != null) {
+			if (ChizuFiles.isOwn()) { // 白い熊 地図 +017: our own file dialog in place of a field for the path
+				android.content.Intent intent = ChizuFiles.asking(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE), R.string.chizu_files_what_storage);
+				intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.net.Uri.fromFile(new File(manuallySpecified.getDirectory())));
+				net.osmand.plus.utils.AndroidUtils.startActivityForResultIfSafe(this, intent, CHIZU_DIRECTORY_REQUEST);
+				return;
+			}
 			SelectFolderBottomSheet.showInstance(getFragmentManager(), manuallySpecified.getKey(),
 					manuallySpecified.getDirectory(), this,
 					getString(R.string.storage_directory_manual), getString(R.string.paste_Osmand_data_folder_path),

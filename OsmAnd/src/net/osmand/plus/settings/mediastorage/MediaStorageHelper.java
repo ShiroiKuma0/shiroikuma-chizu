@@ -21,6 +21,7 @@ import androidx.documentfile.provider.DocumentFile;
 
 import net.osmand.PlatformUtil;
 import net.osmand.plus.OsmandApplication;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.settings.enums.MediaStorageType;
 import net.osmand.plus.utils.AndroidUtils;
 import net.osmand.plus.utils.FileUtils;
@@ -94,6 +95,9 @@ public class MediaStorageHelper {
 		}
 		try {
 			Uri uri = Uri.parse(manualTreeUri);
+			if (ChizuFiles.path(uri) != null) {
+				return ChizuFiles.label(uri); // 白い熊 地図 +017
+			}
 			if (DocumentsContract.isTreeUri(uri)) {
 				String documentId = DocumentsContract.getTreeDocumentId(uri);
 				String name = MediaStorageUtils.getManualTreeName(documentId);
@@ -162,6 +166,11 @@ public class MediaStorageHelper {
 								String name = file.getName();
 								if (file.isFile() && name != null && MediaType.fromFileName(name) != MediaType.UNKNOWN) {
 									String href = file.getUri().toString();
+									File plain = ChizuFiles.path(file.getUri());
+									if (plain != null) { // 白い熊 地図 +017
+										sources.put(href, new FileMediaSource(this, href, plain));
+										continue;
+									}
 									String mimeType = MediaStorageUtils.getMimeType(file.getType(), name, dirType);
 									sources.put(href, new UriMediaSource(app, href, file.getUri(), name,
 											file.length(), mimeType, dirType, location.getManualUri()));
@@ -321,7 +330,10 @@ public class MediaStorageHelper {
 			return true;
 		}
 		MediaStorageType storageType = location.getStorageType();
-		if (storageType == MAIN_STORAGE || storageType == MANUALLY_SPECIFIED || MediaStorageUtils.usesMediaStore(storageType)) {
+		if (storageType == MANUALLY_SPECIFIED) {
+			return isInManualPath(location, file);
+		}
+		if (storageType == MAIN_STORAGE || MediaStorageUtils.usesMediaStore(storageType)) {
 			return false;
 		}
 		for (MediaDirType dirType : MediaDirType.values()) {
@@ -436,6 +448,15 @@ public class MediaStorageHelper {
 		return new UriMediaSource(app, href, uri, info.name(), info.length(), info.mimeType(), dirType, null);
 	}
 
+	/** 白い熊 地図 +017: a directory chosen in our own file dialog is a plain path, and so are the media in it. */
+	private static boolean isInManualPath(@NonNull MediaStorageLocation location, @NonNull File file) {
+		List<String> directories = new ArrayList<>();
+		for (MediaDirType dirType : MediaDirType.values()) {
+			directories.add(dirType.getDirName());
+		}
+		return ChizuFiles.isIn(location.getManualUri(), file, directories);
+	}
+
 	private static boolean isGeneratedMediaName(@Nullable String name) {
 		return !Algorithms.isEmpty(name) && MediaFileNameFormat.isManagedMediaFileName(name);
 	}
@@ -448,7 +469,7 @@ public class MediaStorageHelper {
 			return isInInternalMediaDir(file);
 		}
 		if (location.getStorageType() == MANUALLY_SPECIFIED) {
-			return false;
+			return isInManualPath(location, file);
 		}
 		for (MediaDirType dirType : MediaDirType.values()) {
 			File dir = MediaStorageUtils.resolveRawMediaDir(location.getStorageType(), dirType, getInternalMediaDir());
@@ -492,7 +513,7 @@ public class MediaStorageHelper {
 	@Nullable
 	private DocumentFile getManualRootDocument(@NonNull MediaStorageLocation location) {
 		Uri treeUri = location.getManualUri();
-		return treeUri == null ? null : DocumentFile.fromTreeUri(app, treeUri);
+		return treeUri == null ? null : ChizuFiles.tree(app, treeUri);
 	}
 
 	@Nullable

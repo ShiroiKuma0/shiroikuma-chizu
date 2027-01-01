@@ -217,6 +217,10 @@ class StarObjectsViewModel(
 			val objects = dataProvider.getSkyObjects(app).map { it.withUserConfig() }.toMutableList()
 			val constellations = dataProvider.getConstellations(app).map { constellation ->
 				constellation.copy().apply {
+					// 白い熊 地図 5.6.0+016: the centre is no constructor parameter, so copy() leaves it at 0/0 —
+					// and every constellation then rose and set at one and the same time.
+					ra = constellation.ra
+					dec = constellation.dec
 					isFavorite = favoritesMap.containsKey(id)
 					showDirection = directionsMap.containsKey(id)
 					showCelestialPath = celestialPathsMap.containsKey(id)

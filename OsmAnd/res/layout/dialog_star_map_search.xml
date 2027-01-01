@@ -391,126 +391,13 @@
         </androidx.core.widget.NestedScrollView>
     </LinearLayout>
 
-    <androidx.coordinatorlayout.widget.CoordinatorLayout
+    <!-- 白い熊 地図 5.6.0+016: the filter head and the list are added in code -->
+    <LinearLayout
         android:id="@+id/full_search_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/activity_background_color"
-        android:visibility="gone">
-
-        <com.google.android.material.appbar.AppBarLayout
-            android:id="@+id/full_search_app_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?attr/active_color_secondary"
-            android:elevation="0dp"
-            android:stateListAnimator="@null">
-
-            <com.google.android.material.appbar.CollapsingToolbarLayout
-                android:id="@+id/full_search_browse_header"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/toolbar_height_expanded_large"
-                android:background="?attr/active_color_secondary"
-                app:collapsedTitleTextAppearance="@style/AppBarTitlePrimary"
-                app:contentScrim="?attr/active_color_secondary"
-                app:expandedTitleGravity="start|bottom"
-                app:expandedTitleMarginBottom="@dimen/content_padding"
-                app:expandedTitleMarginEnd="@dimen/content_padding"
-                app:expandedTitleMarginStart="@dimen/content_padding"
-                app:expandedTitleTextAppearance="@style/AppBarTitlePrimary"
-                app:layout_scrollFlags="scroll|exitUntilCollapsed"
-                app:statusBarScrim="@android:color/transparent"
-                app:toolbarId="@id/full_search_browse_toolbar"
-                app:titleEnabled="true">
-
-                <com.google.android.material.appbar.MaterialToolbar
-                    android:id="@+id/full_search_browse_toolbar"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/toolbar_height"
-                    android:background="@android:color/transparent"
-                    app:layout_collapseMode="pin"
-                    app:menu="@menu/menu_star_search_browse"
-                    app:navigationContentDescription="@string/shared_string_back"
-                    app:navigationIcon="@drawable/ic_arrow_back"
-                    app:titleTextAppearance="@style/AppBarTitlePrimary"
-                    app:title="" />
-
-                <com.google.android.material.search.SearchBar
-                    android:id="@+id/full_search_anchor_bar"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/toolbar_height"
-                    android:alpha="0"
-                    android:clickable="false"
-                    android:focusable="false"
-                    android:hint="@string/astro_search_input_hint"
-                    android:importantForAccessibility="no"
-                    android:visibility="gone"
-                    app:backgroundTint="?attr/active_color_secondary"
-                    app:defaultMarginsEnabled="false"
-                    app:hideNavigationIcon="false"
-                    app:layout_collapseMode="pin"
-                    app:navigationIcon="@drawable/ic_arrow_back"
-                    app:shapeAppearanceOverlay="@style/Shape.Card8" />
-            </com.google.android.material.appbar.CollapsingToolbarLayout>
-
-            <com.google.android.material.tabs.TabLayout
-                android:id="@+id/my_data_tabs"
-                style="@style/Widget.Material3.TabLayout.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:background="?attr/active_color_secondary"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:visibility="gone"
-                app:tabBackground="@android:color/transparent"
-                app:tabGravity="fill"
-                app:tabIconTint="@null"
-                app:tabIndicatorAnimationMode="elastic"
-                app:tabIndicatorColor="?attr/icon_color_active"
-                app:tabIndicatorFullWidth="true"
-                app:tabIndicatorGravity="bottom"
-                app:tabInlineLabel="false"
-                app:tabMode="fixed"
-                app:tabTextColor="?attr/text_color_secondary"
-                app:tabSelectedTextColor="?attr/active_color_primary"/>
-
-        </com.google.android.material.appbar.AppBarLayout>
-
-        <FrameLayout
-            android:id="@+id/full_search_results_host"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:layout_behavior="@string/appbar_scrolling_view_behavior" />
-    </androidx.coordinatorlayout.widget.CoordinatorLayout>
-
-    <com.google.android.material.search.SearchView
-        android:id="@+id/explore_search_input_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:hint="@string/astro_search_input_hint"
-        app:autoShowKeyboard="true"
-        app:backgroundTint="?attr/active_color_secondary"
-        app:hideNavigationIcon="false">
-
-        <FrameLayout
-            android:id="@+id/explore_search_input_results_host"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </com.google.android.material.search.SearchView>
-
-    <com.google.android.material.search.SearchView
-        android:id="@+id/full_search_input_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:hint="@string/astro_search_input_hint"
-        app:autoShowKeyboard="true"
-        app:backgroundTint="?attr/active_color_secondary"
-        app:hideNavigationIcon="false">
-
-        <FrameLayout
-            android:id="@+id/full_search_input_results_host"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </com.google.android.material.search.SearchView>
+        android:background="?attr/list_background_color"
+        android:orientation="vertical"
+        android:visibility="gone" />
 
 </FrameLayout>

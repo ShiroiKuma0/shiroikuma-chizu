@@ -146,7 +146,6 @@ public class ChizuTheme {
 				int onAccent = contrastOn(slotColor(prefs, Slot.ACCENT));
 				OVERRIDES.put(R.color.chizu_on_accent_dark, onAccent);
 				OVERRIDES.put(R.color.chizu_on_accent_light, onAccent);
-				OVERRIDES.put(R.color.chizu_dialog_border, slotColor(prefs, Slot.DIVIDER));
 				ChizuRoles.fill(prefs, OVERRIDES);
 			}
 			hasOverrides = OVERRIDES.size() > 0;

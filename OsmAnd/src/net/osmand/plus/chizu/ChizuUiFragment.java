@@ -68,16 +68,25 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	// 5.6.0+004: the rows of a folded section are built when it is first opened, so the page opens fast
 	private final java.util.Map<String, Runnable> pendingContent = new java.util.HashMap<>();
 	private float density;
+	// 5.6.0+014: the search field and where its hits lead
+	private static final String ROWS = "rows"; // the tag of a folding group's own rows
+	private final java.util.Map<String, Integer> searchSections = new java.util.LinkedHashMap<>();
+	private final java.util.Map<String, View> sectionHeaders = new java.util.HashMap<>();
+	private final java.util.Map<String, View> speedHeaders = new java.util.HashMap<>();
+	private final java.util.concurrent.ExecutorService searcher = java.util.concurrent.Executors.newSingleThreadExecutor();
+	private String searchText = "";
+	private int searchRun;
 	private ActivityResultLauncher<String[]> fontImportLauncher;
 	private ChizuExim exim;
 	private ActivityResultLauncher<Uri> diagExportLauncher;
+	private ActivityResultLauncher<String[]> tagListLauncher; // 5.6.0+017
 	private boolean diagCleanupDue;
 	/** When the drawer button's touch began (uptime), for “first frame N ms after the touch”. */
 	public static volatile long chizuTouchUptime;
 	/** 5.6.0+003: the default order of the sections — “App language” first, no two neighbours of one colour. */
-	private static final String[] DEFAULT_ORDER = {ChizuPageState.FIRST_KEY, "exim", "foundation", "text", "buttons",
-			"lists", "controls", "topbar", "mapbuttons", "mapw", "menus", "fonts", "car", "speeds", "traffic", "nav",
-			"charts", "gnss", "voice", "scheme", "keys", "wifi", "diag", "extras", "msgs", "maint"};
+	private static final String[] DEFAULT_ORDER = {ChizuPageState.FIRST_KEY, "exim", "page", "foundation", "text", "buttons",
+			"lists", "controls", "topbar", "mapbuttons", "mapw", "menus", "dialogs", "fonts", "filters", "files", "car", "tabs", "speeds",
+			"traffic", "nav", "charts", "gnss", "voice", "scheme", "keys", "wifi", "diag", "extras", "msgs", "maint"};
 	/** The same touch, kept by the page it opened: every step of the opening is logged against it. */
 	private long chizuOpenTouch;
 
@@ -93,10 +102,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	public void onCreate(@Nullable Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		fontImportLauncher = registerForActivityResult(
-				new ActivityResultContracts.OpenDocument(), this::onFontImported);
+				new ChizuFiles.OpenFile(R.string.chizu_files_what_font, "ttf", "otf", "ttc"), this::onFontImported);
 		exim = new ChizuExim(this, app);
 		diagExportLauncher = registerForActivityResult(
-				new ActivityResultContracts.OpenDocumentTree(), this::onDiagExportDirChosen);
+				new ChizuFiles.OpenTree(R.string.chizu_files_what_diag), this::onDiagExportDirChosen);
+		tagListLauncher = registerForActivityResult(
+				new ChizuFiles.OpenPath(R.string.chizu_files_what_tag_list, "org"), this::onTagListChosen);
 	}
 
 	@Nullable
@@ -106,7 +117,13 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		View view = inflater.inflate(R.layout.chizu_ui_fragment, container, false);
 		density = view.getResources().getDisplayMetrics().density;
 		holder = view.findViewById(R.id.chizu_holder);
-		view.findViewById(R.id.chizu_back).setOnClickListener(v -> requireActivity().onBackPressed());
+		view.findViewById(R.id.chizu_back).setOnClickListener(v -> {
+			if (getParentFragment() instanceof ChizuUiDialog dialog) {
+				dialog.dismiss();
+			} else {
+				requireActivity().onBackPressed();
+			}
+		});
 		long touch = chizuOpenTouch;
 		chizuOpenTouch = 0; // the opening only, not a view rebuilt later
 		if (touch > 0 && ChizuDriveLog.on(ChizuDiag.Group.UI)) {
@@ -176,6 +193,8 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		sectionWrappers.clear();
 		sectionBodies.clear();
 		sectionChevrons.clear();
+		sectionHeaders.clear();
+		speedHeaders.clear();
 		sectionIcons.clear();
 		sectionTones.clear();
 		pendingContent.clear();
@@ -184,9 +203,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		body = holder;
 
 		// 白い熊 地図 +067: the page's link to the app's own settings, first and thick (black-yellow skill)
-		addPillRow(getString(R.string.chizu_app_settings), getString(R.string.chizu_app_settings_descr), 0,
-				true, true, v -> net.osmand.plus.settings.fragments.BaseSettingsFragment.showInstance(requireActivity(),
-						net.osmand.plus.settings.fragments.SettingsScreenType.MAIN_SETTINGS));
+		// over a list that is itself a dialog the app's settings would open behind it: no pill there
+		if (!(getParentFragment() instanceof ChizuUiDialog)) {
+			addPillRow(getString(R.string.chizu_app_settings), getString(R.string.chizu_app_settings_descr), 0,
+					true, true, v -> net.osmand.plus.settings.fragments.BaseSettingsFragment.showInstance(requireActivity(),
+							net.osmand.plus.settings.fragments.SettingsScreenType.MAIN_SETTINGS));
+		}
 
 		java.util.List<String> keys = new java.util.ArrayList<>();
 		java.util.Map<String, Runnable> content = new java.util.HashMap<>();
@@ -245,6 +267,9 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			addRoleRows("bars", 1);
 		});
 		// 5.6.0+004: the item colour roles, each in the section of its item (black-yellow skill, “Colours”)
+		regRoles(keys, content, labels, "page", R.string.chizu_section_r_page, R.drawable.ic_action_device_topbar, ChizuTheme.Slot.SECTION_FRAME);
+		regRoles(keys, content, labels, "dialogs", R.string.chizu_section_r_dialogs, R.drawable.ic_action_message, ChizuTheme.Slot.SECTION_FRAME);
+		regRoles(keys, content, labels, "tabs", R.string.chizu_section_r_tabs, R.drawable.ic_action_folder_open, ChizuTheme.Slot.SECTION_CONTROLS);
 		regRoles(keys, content, labels, "text", R.string.chizu_section_r_text, R.drawable.ic_action_text_preview, ChizuTheme.Slot.SECTION_WORDS);
 		regRoles(keys, content, labels, "buttons", R.string.chizu_section_r_buttons, R.drawable.ic_action_button_default, ChizuTheme.Slot.SECTION_CONTROLS);
 		regRoles(keys, content, labels, "controls", R.string.chizu_section_r_controls, R.drawable.ic_action_touch_screen_unlock, ChizuTheme.Slot.SECTION_CONTROLS);
@@ -257,6 +282,35 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		regRoles(keys, content, labels, "msgs", R.string.chizu_section_r_msgs, R.drawable.ic_action_alert, ChizuTheme.Slot.SECTION_FLASH);
 		regRoles(keys, content, labels, "scheme", R.string.chizu_section_r_scheme, R.drawable.ic_action_file_color_palette, ChizuTheme.Slot.SECTION_BASE);
 		regRoles(keys, content, labels, "extras", R.string.chizu_section_r_extras, R.drawable.ic_action_additional_option, ChizuTheme.Slot.SECTION_REACH);
+		reg(keys, content, labels, "filters", R.string.chizu_section_filters, R.drawable.ic_action_filter_dark, ChizuTheme.Slot.SECTION_CONTROLS, () -> {
+			addRoleRows("filters", 1);
+			addSubgroup(R.string.chizu_fl_sub_sizes, accent, 1);
+			for (ChizuFilterStyle.Measure m : ChizuFilterStyle.MEASURES) {
+				addMeasureRow(m);
+			}
+			addPillRow(getString(R.string.chizu_fl_reset_sizes), getString(R.string.chizu_fl_reset_sizes_descr), 1, false, false, v -> {
+				ChizuFilterStyle.resetMeasures(requireContext());
+				buildRows();
+			});
+		});
+		// 5.6.0+017: the app's own file dialog
+		reg(keys, content, labels, "files", R.string.chizu_section_files, R.drawable.ic_action_folder_open, ChizuTheme.Slot.SECTION_REACH, () -> {
+			boolean allowed = ChizuFiles.isOwn();
+			addPillRow(getString(R.string.chizu_files_access), getString(allowed ? R.string.chizu_files_access_on : R.string.chizu_files_access_off),
+					1, false, true, v -> openAllFilesAccess());
+			String list = net.osmand.plus.chizu.files.SkTagStore.path(requireContext());
+			addPillRow(getString(R.string.chizu_tag_list), list.isEmpty() ? getString(R.string.chizu_tag_list_none) : list, 1, false, true,
+					v -> tagListLauncher.launch(new String[] {"*/*"}));
+			if (!list.isEmpty()) {
+				addPillRow(getString(R.string.chizu_tag_list_clear), null, 1, false, false, v -> {
+					net.osmand.plus.chizu.files.SkTagStore.store(requireContext(), "");
+					buildRows();
+				});
+			}
+			addNoteRow(R.string.chizu_tag_list_note, 1);
+			addSubgroup(R.string.chizu_subgroup_colors, accent, 1);
+			addRoleRows("files", 2);
+		});
 		reg(keys, content, labels, "mapbuttons", R.string.chizu_section_map_buttons, R.drawable.ic_quick_action, ChizuTheme.Slot.SECTION_CONTROLS, () -> {
 			addSubgroup(R.string.chizu_subgroup_colors, accent, 1);
 			addColorRow(ChizuTheme.Slot.MAP_BUTTON_BACKGROUND, 2);
@@ -279,23 +333,23 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 					ChizuTrafficPrefs.isChooserEnabled(requireContext()),
 					checked -> ChizuTrafficPrefs.setChooserEnabled(requireContext(), checked));
 			addSliderRow(getString(R.string.chizu_traffic_interval), 1, 1, 15,
-					ChizuTrafficPrefs.getIntervalMinutes(requireContext()), " min",
+					ChizuTrafficPrefs.getIntervalMinutes(requireContext()), getString(R.string.chizu_unit_minutes),
 					(value, preview) -> ChizuTrafficPrefs.setIntervalMinutes(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_traffic_min_saving), 1, 1, 15,
-					ChizuTrafficPrefs.getMinSavingMinutes(requireContext()), " min",
+					ChizuTrafficPrefs.getMinSavingMinutes(requireContext()), getString(R.string.chizu_unit_minutes),
 					(value, preview) -> ChizuTrafficPrefs.setMinSavingMinutes(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_traffic_long_yellow), 1, 100, 1000,
-					ChizuTrafficPrefs.getLongYellowMeters(requireContext()), " m",
+					ChizuTrafficPrefs.getLongYellowMeters(requireContext()), getString(R.string.chizu_unit_metres),
 					(value, preview) -> ChizuTrafficPrefs.setLongYellowMeters(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_traffic_chosen_delay), 1, 1, 30,
-					ChizuTrafficPrefs.getChosenDelayMinutes(requireContext()), " min",
+					ChizuTrafficPrefs.getChosenDelayMinutes(requireContext()), getString(R.string.chizu_unit_minutes),
 					(value, preview) -> ChizuTrafficPrefs.setChosenDelayMinutes(requireContext(), value), null);
 			addNoteRow(getString(R.string.chizu_traffic_chosen_delay_descr), 1);
 			addSubgroup(R.string.chizu_subgroup_shimmer, accent, 1);
 			ChizuTrafficPrefs.Shimmer shimmer = ChizuTrafficPrefs.getShimmer(requireContext());
 			addSwitchRow(R.string.chizu_shimmer, R.string.chizu_shimmer_descr, 2, shimmer.on,
 					checked -> ChizuTrafficPrefs.setShimmerOn(requireContext(), checked));
-			addSliderRow(getString(R.string.chizu_shimmer_loop), 2, 1, 10, shimmer.loopSeconds, " s",
+			addSliderRow(getString(R.string.chizu_shimmer_loop), 2, 1, 10, shimmer.loopSeconds, getString(R.string.chizu_unit_seconds),
 					(value, preview) -> ChizuTrafficPrefs.setShimmerLoopSeconds(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_shimmer_band), 2, 0, 200, shimmer.bandPercent, "%",
 					(value, preview) -> ChizuTrafficPrefs.setShimmerBandPercent(requireContext(), value), null);
@@ -311,22 +365,22 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 					ChizuSpeeds.isEnabled(requireContext()),
 					checked -> ChizuSpeeds.setEnabled(requireContext(), checked));
 			addSliderRow(getString(R.string.chizu_speeds_slowest), 1, 1, 50,
-					ChizuSpeeds.getSlowest(requireContext()), " km/h",
+					ChizuSpeeds.getSlowest(requireContext()), getString(R.string.chizu_unit_kmh),
 					(value, preview) -> ChizuSpeeds.setSlowest(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_speeds_unknown), 1, 5, 130,
-					ChizuSpeeds.getUnknown(requireContext()), " km/h",
+					ChizuSpeeds.getUnknown(requireContext()), getString(R.string.chizu_unit_kmh),
 					(value, preview) -> ChizuSpeeds.setUnknown(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_speeds_traffic_light), 1, 0, 90,
-					ChizuSpeeds.getTrafficLightSeconds(requireContext()), " s",
+					ChizuSpeeds.getTrafficLightSeconds(requireContext()), getString(R.string.chizu_unit_seconds),
 					(value, preview) -> ChizuSpeeds.setTrafficLightSeconds(requireContext(), value), null);
 			addSliderRow(getString(R.string.chizu_speeds_turn), 1, 0, 60,
-					ChizuSpeeds.getTurnSeconds(requireContext()), " s",
+					ChizuSpeeds.getTurnSeconds(requireContext()), getString(R.string.chizu_unit_seconds),
 					(value, preview) -> ChizuSpeeds.setTurnSeconds(requireContext(), value), null);
 			addSwitchRow(R.string.chizu_speeds_eta_follows, R.string.chizu_speeds_eta_follows_descr, 1,
 					ChizuSpeeds.isEtaFollowsSpeed(requireContext()),
 					checked -> ChizuSpeeds.setEtaFollowsSpeed(requireContext(), checked));
 			addSliderRow(getString(R.string.chizu_speeds_eta_minutes), 1, 1, 60,
-					ChizuSpeeds.getEtaMinutes(requireContext()), " min",
+					ChizuSpeeds.getEtaMinutes(requireContext()), getString(R.string.chizu_unit_minutes),
 					(value, preview) -> ChizuSpeeds.setEtaMinutes(requireContext(), value), null);
 			addNoteRow(R.string.chizu_speeds_extra_note, 1);
 			addSpeedGroups(accent);
@@ -341,15 +395,19 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			addPillRow(getString(R.string.chizu_reset_colors), getString(R.string.chizu_reset_colors_descr), 1, false, false,
 					v -> pillDialog(new AlertDialog.Builder(requireActivity())
 							.setMessage(R.string.chizu_reset_colors_confirm)
-							.setPositiveButton(android.R.string.ok, (dialog, which) -> {
+							.setPositiveButton(R.string.shared_string_ok, (dialog, which) -> {
 								ChizuTheme.clearAll(requireContext());
 								buildRows();
 							})
-							.setNegativeButton(android.R.string.cancel, null)
+							.setNegativeButton(R.string.shared_string_cancel, null)
 							.show()));
 			addPillRow(getString(R.string.chizu_reset_order), getString(R.string.chizu_reset_order_descr), 1, false, false, v -> {
 				ChizuPageState.resetOrder(requireContext());
 				buildRows();
+			});
+			addPillRow(getString(R.string.chizu_fl_reset_order), getString(R.string.chizu_fl_reset_order_descr), 1, false, false, v -> {
+				ChizuFilterPrefs.resetOrder(requireContext());
+				android.widget.Toast.makeText(requireContext(), R.string.chizu_fl_reset_order_done, android.widget.Toast.LENGTH_SHORT).show();
 			});
 			addNoteRow(R.string.chizu_restart_note, 1);
 		});
@@ -367,8 +425,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		for (String k : order) {
 			items.add(new ChizuSectionIndex.Item(k, getString(labels.get(k)), sectionIcons.get(k), color(sectionTones.get(k))));
 		}
-		int dim = color(ChizuTheme.Slot.TEXT_SECONDARY);
-		View indexView = ChizuSectionIndex.build(requireContext(), items, accent, dim, new ChizuSectionIndex.Listener() {
+		searchSections.clear();
+		for (String k : order) {
+			searchSections.put(k, labels.get(k));
+		}
+		addSearchField();
+		View indexView = ChizuSectionIndex.build(requireContext(), items, role("chip_text"), role("chip_frame"), new ChizuSectionIndex.Listener() {
 			@Override
 			public void onJump(@NonNull String key) {
 				jumpToSection(key);
@@ -384,6 +446,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		indexWrap.setPadding(dp(SECTION_INSET_DP), dp(6), dp(BASE_INSET_DP), dp(2));
 		indexWrap.addView(indexView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		holder.addView(indexWrap);
+		addAboutBlock();
 
 		for (String k : order) {
 			addSection(k, labels.get(k), accent, sectionIcons.get(k), color(sectionTones.get(k)));
@@ -425,192 +488,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	 */
 	private void addLanguageRows() {
 		String tag = settings.PREFERRED_LOCALE.get();
-		addPillRow(getString(R.string.chizu_lang_row, languageName(tag == null ? "" : tag)),
-				getString(R.string.chizu_lang_row_descr), 1, true, true, ChizuRowIcons.LANGUAGE, v -> showLanguageDialog());
+		addPillRow(getString(R.string.chizu_lang_row, ChizuLanguage.currentName(requireContext(), tag)),
+				getString(R.string.chizu_lang_row_descr), 1, true, true, ChizuRowIcons.LANGUAGE,
+				v -> ChizuLanguage.show(requireActivity(), tag, ChizuFonts.getGlobalTypeface(),
+						picked -> pickLanguage(picked, tag == null ? "" : tag)));
 		addSwitchRow(R.string.chizu_pills_japanese, R.string.chizu_pills_japanese_descr, 1, ChizuPills.isJapanese(app),
 				checked -> ChizuPills.setJapanese(app, checked));
-	}
-
-	/** A language in its own words, with its tag; “System default” for the empty tag. */
-	@NonNull
-	private String languageName(@NonNull String tag) {
-		if (tag.isEmpty()) {
-			return getString(R.string.chizu_lang_system);
-		}
-		Locale locale = net.osmand.plus.helpers.SupportedLocale.parseLocale(tag);
-		if (locale == null) {
-			return tag;
-		}
-		String name = locale.getDisplayName(locale);
-		if (!name.isEmpty()) {
-			name = name.substring(0, 1).toUpperCase(locale) + name.substring(1);
-		}
-		return name + " (" + tag + ")";
-	}
-
-	/**
-	 * 5.6.0+006: the language list in its settled look (black-yellow skill, 2026-11-24): plain rows — the
-	 * selection ring, the language in its own words with its country beneath in dim gold, the tag in
-	 * dim-gold monospace in a right-hand column of its own — and only the current language in a pill.
-	 */
-	private void showLanguageDialog() {
-		String current = settings.PREFERRED_LOCALE.get() == null ? "" : settings.PREFERRED_LOCALE.get();
-		java.util.List<net.osmand.plus.helpers.SupportedLocale> locales = new java.util.ArrayList<>();
-		for (net.osmand.plus.helpers.SupportedLocale l : net.osmand.plus.helpers.SupportedLocale.values()) {
-			if (!l.getOsmandTag().isEmpty()) {
-				locales.add(l);
-			}
-		}
-		java.text.Collator collator = java.text.Collator.getInstance();
-		java.util.Collections.sort(locales, (x, y) -> collator.compare(ownName(x.getOsmandTag()), ownName(y.getOsmandTag())));
-
-		Context c = requireContext();
-		LinearLayout list = new LinearLayout(c);
-		list.setOrientation(LinearLayout.VERTICAL);
-		list.setPadding(dp(8), dp(4), dp(8), dp(4));
-		android.widget.ScrollView scroller = new android.widget.ScrollView(c);
-		scroller.addView(list);
-		AlertDialog dialog = new AlertDialog.Builder(requireActivity())
-				.setTitle(R.string.chizu_section_language)
-				.setView(scroller)
-				.setNegativeButton(android.R.string.cancel, null)
-				.create();
-
-		View[] currentRow = new View[1];
-		boolean previousCurrent = addLanguageListRow(list, dialog, "", getString(R.string.chizu_lang_system), "", "",
-				current, true, currentRow);
-		for (net.osmand.plus.helpers.SupportedLocale l : locales) {
-			String tag = l.getOsmandTag();
-			Locale locale = net.osmand.plus.helpers.SupportedLocale.parseLocale(tag);
-			String country = "";
-			if (locale != null) {
-				country = locale.getDisplayCountry(locale);
-				if (country.isEmpty()) {
-					country = locale.getDisplayScript(locale);
-				}
-			}
-			boolean isCurrent = tag.equals(current);
-			if (!previousCurrent && !isCurrent) {
-				// a hairline between two plain rows, inset to the text; none beside the current row's pill
-				View line = new View(c);
-				line.setBackgroundColor(ChizuMenuPills.divider(c));
-				LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
-				lp.setMarginStart(dp(14 + 18 + 12));
-				lp.setMarginEnd(dp(14));
-				list.addView(line, lp);
-			}
-			previousCurrent = addLanguageListRow(list, dialog, tag, ownName(tag), country, l.getModernTag(), current,
-					false, currentRow);
-		}
-		dialog.show();
-		pillDialog(dialog);
-		if (currentRow[0] != null) {
-			View row = currentRow[0];
-			scroller.post(() -> scroller.scrollTo(0, Math.max(0, row.getTop() - dp(48))));
-		}
-	}
-
-	/** A language in its own words, without its country: the name the list sorts by. */
-	@NonNull
-	private String ownName(@NonNull String tag) {
-		Locale locale = net.osmand.plus.helpers.SupportedLocale.parseLocale(tag);
-		if (locale == null) {
-			return tag;
-		}
-		String name = locale.getDisplayLanguage(locale);
-		if (name.isEmpty()) {
-			return tag;
-		}
-		return name.substring(0, 1).toUpperCase(locale) + name.substring(1);
-	}
-
-	/** One row of the language list; returns whether it is the current one. */
-	private boolean addLanguageListRow(@NonNull LinearLayout list, @NonNull AlertDialog dialog, @NonNull String tag,
-			@NonNull String name, @NonNull String country, @NonNull String shownTag, @NonNull String current,
-			boolean system, @NonNull View[] currentRow) {
-		Context c = requireContext();
-		boolean isCurrent = tag.equals(current);
-		int accent = color(ChizuTheme.Slot.ACCENT);
-		int dim = color(ChizuTheme.Slot.TEXT_SECONDARY);
-
-		LinearLayout row = new LinearLayout(c);
-		row.setOrientation(LinearLayout.HORIZONTAL);
-		row.setGravity(Gravity.CENTER_VERTICAL);
-		// one layout for every language: the name at the left, the tag in its column at the right
-		row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-		row.setPadding(dp(14), dp(7), dp(14), dp(7));
-		row.setMinimumHeight(0);
-
-		// the selection mark: a ring, accent with a dot on the current row, the switch-off yellow on the others
-		int markColor = isCurrent ? accent : ChizuMenuPills.switchOff(c);
-		GradientDrawable ring = new GradientDrawable();
-		ring.setShape(GradientDrawable.OVAL);
-		ring.setColor(0);
-		ring.setStroke(dp(2), markColor);
-		android.graphics.drawable.Drawable mark = ring;
-		if (isCurrent) {
-			GradientDrawable dot = new GradientDrawable();
-			dot.setShape(GradientDrawable.OVAL);
-			dot.setColor(markColor);
-			android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(
-					new android.graphics.drawable.Drawable[] {ring, dot});
-			both.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
-			mark = both;
-		}
-		View markView = new View(c);
-		markView.setBackground(mark);
-		LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(18), dp(18));
-		markParams.rightMargin = dp(12);
-		row.addView(markView, markParams);
-
-		LinearLayout words = new LinearLayout(c);
-		words.setOrientation(LinearLayout.VERTICAL);
-		TextView nameView = new TextView(c);
-		nameView.setText(name);
-		nameView.setTextSize(16);
-		nameView.setTextColor(color(ChizuTheme.Slot.TEXT));
-		nameView.setTypeface(currentGlobalOrDefault(), isCurrent ? Typeface.BOLD : Typeface.NORMAL);
-		nameView.setGravity(Gravity.LEFT);
-		words.addView(nameView);
-		if (!system && !country.isEmpty()) {
-			TextView countryView = new TextView(c);
-			countryView.setText(country);
-			countryView.setTextSize(13);
-			countryView.setTextColor(dim);
-			applyGlobalFont(countryView);
-			countryView.setGravity(Gravity.LEFT);
-			words.addView(countryView);
-		}
-		row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-		if (!system) {
-			TextView tagView = new TextView(c);
-			tagView.setText(shownTag);
-			tagView.setTextSize(13);
-			tagView.setTextColor(dim);
-			tagView.setTypeface(Typeface.MONOSPACE);
-			tagView.setGravity(Gravity.RIGHT);
-			LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-			tagParams.leftMargin = dp(12);
-			row.addView(tagView, tagParams);
-		}
-
-		LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		if (isCurrent) {
-			// the one thing the pill marks: the current language, full width, 3 dp
-			row.setBackground(ChizuPills.drawable(c, accent, color(ChizuTheme.Slot.BACKGROUND), true));
-			rowParams.topMargin = dp(4);
-			rowParams.bottomMargin = dp(4);
-			currentRow[0] = row;
-		}
-		row.setOnClickListener(v -> {
-			dialog.dismiss();
-			pickLanguage(tag, current);
-		});
-		list.addView(row, rowParams);
-		return isCurrent;
 	}
 
 	/** Applies the chosen language at once, for this app only. */
@@ -650,7 +533,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 						buildRows();
 					})
 					.show();
-			pillDialog(dialog);
+			pillDialog(dialog, true);
 		});
 	}
 
@@ -734,6 +617,307 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		body.addView(row);
 	}
 
+	// ---------- search ----------
+
+	/**
+	 * 5.6.0+014: the field that finds any item of the page, above the chip index and always in view
+	 * (black-yellow skill, “Search”). Its hits stand right under it while it holds text.
+	 */
+	private void addSearchField() {
+		Context c = requireContext();
+		LinearLayout box = new LinearLayout(c);
+		box.setOrientation(LinearLayout.VERTICAL);
+		box.setPadding(dp(SECTION_INSET_DP), dp(6), dp(BASE_INSET_DP), dp(4));
+		LinearLayout field = new LinearLayout(c);
+		field.setGravity(Gravity.CENTER_VERTICAL);
+		GradientDrawable frame = new GradientDrawable();
+		frame.setColor(0);
+		frame.setCornerRadius(dp(100));
+		frame.setStroke(Math.max(1, dp(ChizuPills.REGULAR_DP)), role("search_frame"));
+		field.setBackground(frame);
+		field.setPadding(dp(14), 0, dp(4), 0);
+		ImageView glass = new ImageView(c);
+		glass.setImageResource(R.drawable.ic_action_search_dark);
+		glass.setColorFilter(role("search_frame"));
+		field.addView(glass, new LinearLayout.LayoutParams(dp(20), dp(20)));
+		android.widget.EditText input = new android.widget.EditText(c);
+		input.setBackground(null);
+		input.setSingleLine(true);
+		input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+		input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+				| android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+		input.setHint(R.string.chizu_search_hint);
+		input.setTextSize(16);
+		input.setTextColor(role("search_text"));
+		input.setHintTextColor(role("search_hint"));
+		applyGlobalFont(input);
+		input.setPadding(dp(8), dp(8), dp(8), dp(8));
+		input.setText(searchText);
+		input.setSaveEnabled(false); // the page keeps the text itself
+		field.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		ImageView clear = new ImageView(c);
+		clear.setImageResource(R.drawable.ic_action_remove_dark);
+		clear.setColorFilter(role("search_frame"));
+		clear.setPadding(dp(9), dp(9), dp(9), dp(9));
+		clear.setContentDescription(getString(R.string.shared_string_clear));
+		clear.setVisibility(searchText.isEmpty() ? View.GONE : View.VISIBLE);
+		field.addView(clear, new LinearLayout.LayoutParams(dp(38), dp(38)));
+		box.addView(field, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		LinearLayout hits = new LinearLayout(c);
+		hits.setOrientation(LinearLayout.VERTICAL);
+		box.addView(hits, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		holder.addView(box);
+
+		ChizuSearch index = new ChizuSearch(c, searchSections);
+		clear.setOnClickListener(v -> input.setText(""));
+		input.setOnClickListener(v -> search(index, input, hits));
+		input.addTextChangedListener(new android.text.TextWatcher() {
+			@Override
+			public void beforeTextChanged(CharSequence text, int start, int count, int after) {
+			}
+
+			@Override
+			public void onTextChanged(CharSequence text, int start, int before, int count) {
+			}
+
+			@Override
+			public void afterTextChanged(android.text.Editable text) {
+				searchText = text.toString();
+				clear.setVisibility(searchText.isEmpty() ? View.GONE : View.VISIBLE);
+				search(index, input, hits);
+			}
+		});
+	}
+
+	@Override
+	public void onDestroy() {
+		super.onDestroy();
+		searcher.shutdownNow();
+	}
+
+	/** Looks the text up off the main thread and shows what was found, unless more was typed meanwhile. */
+	private void search(@NonNull ChizuSearch index, @NonNull View input, @NonNull LinearLayout hits) {
+		int run = ++searchRun;
+		String query = searchText;
+		if (query.trim().isEmpty()) {
+			hits.removeAllViews();
+			return;
+		}
+		Context c = requireContext();
+		searcher.execute(() -> {
+			java.util.List<ChizuSearch.Hit> found = index.find(c, query);
+			app.runInUIThread(() -> {
+				if (run == searchRun && isAdded()) {
+					showHits(found, input, hits);
+				}
+			});
+		});
+	}
+
+	private void showHits(@NonNull java.util.List<ChizuSearch.Hit> found, @NonNull View input, @NonNull LinearLayout hits) {
+		hits.removeAllViews();
+		if (found.isEmpty()) {
+			hits.addView(hitNote(getString(R.string.chizu_search_nothing)));
+			return;
+		}
+		for (ChizuSearch.Hit hit : found) {
+			String section = getString(searchSections.get(hit.item.section));
+			String title = hit.item.isHeading() ? section : section + " › " + hit.item.label(getResources());
+			TextView pill = pill(title, false, true);
+			ChizuRowIcons.set(pill, sectionIcons.get(hit.item.section), color(sectionTones.get(hit.item.section)), true);
+			pill.setOnClickListener(v -> {
+				searchRun++;
+				android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager)
+						requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+				if (keyboard != null) {
+					keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0);
+				}
+				input.clearFocus();
+				hits.removeAllViews();
+				goTo(hit.item);
+			});
+			LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+			lp.topMargin = dp(6);
+			hits.addView(pill, lp);
+			if (hit.foundIn != null) {
+				hits.addView(hitNote(hit.foundIn));
+			}
+		}
+	}
+
+	@NonNull
+	private TextView hitNote(@NonNull String text) {
+		TextView note = new TextView(requireContext());
+		note.setText(text);
+		note.setTextSize(13);
+		note.setTextColor(role("row_note"));
+		applyGlobalFont(note);
+		note.setMaxLines(3);
+		note.setEllipsize(android.text.TextUtils.TruncateAt.END);
+		note.setPadding(dp(16), dp(2), dp(16), 0);
+		return note;
+	}
+
+	/** Unfolds the item's section, brings the item into view and lets it flash long. */
+	private void goTo(@NonNull ChizuSearch.Item item) {
+		setSectionOpen(item.section, true);
+		View target = sectionHeaders.get(item.section);
+		if (!item.isHeading() && sectionBodies.get(item.section) instanceof ViewGroup) {
+			View groupHeader = item.group == null ? null : speedHeaders.get(item.group);
+			if (groupHeader != null) {
+				ViewGroup parent = (ViewGroup) groupHeader.getParent();
+				if (parent.getChildAt(parent.indexOfChild(groupHeader) + 1).getVisibility() != View.VISIBLE) {
+					groupHeader.performClick();
+				}
+			}
+			ViewGroup rows = (ViewGroup) sectionBodies.get(item.section);
+			String label = item.label(getResources());
+			View row = findRow(rows, label, true);
+			if (row == null) {
+				row = findRow(rows, label, false); // a row whose label goes on with its value
+			}
+			if (row != null) {
+				target = row;
+			}
+		}
+		if (target != null) {
+			View found = target;
+			scrollTo(found, 3);
+			holder.postDelayed(() -> flash(found), 250);
+		}
+	}
+
+	@Nullable
+	private static View findRow(@NonNull ViewGroup rows, @NonNull String label, boolean whole) {
+		for (int i = 0; i < rows.getChildCount(); i++) {
+			View row = rows.getChildAt(i);
+			if (ROWS.equals(row.getTag())) {
+				View inner = findRow((ViewGroup) row, label, whole);
+				if (inner != null) {
+					return inner;
+				}
+			} else if (carries(row, label, whole)) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+	private static boolean carries(@NonNull View view, @NonNull String label, boolean whole) {
+		if (view instanceof TextView) {
+			String text = ((TextView) view).getText().toString().replaceAll("^[▸▾] |  ›$", "");
+			return whole ? text.equals(label) : text.startsWith(label);
+		}
+		if (view instanceof ViewGroup) {
+			for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+				if (carries(((ViewGroup) view).getChildAt(i), label, whole)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** More than once: the section above is still being laid out when the first one runs. */
+	private void scrollTo(@NonNull View target, int times) {
+		ViewGroup scroller = (ViewGroup) holder.getParent();
+		holder.postDelayed(() -> {
+			if (!target.isAttachedToWindow()) {
+				return;
+			}
+			android.graphics.Rect place = new android.graphics.Rect(0, 0, target.getWidth(), target.getHeight());
+			holder.offsetDescendantRectToMyCoords(target, place);
+			scroller.scrollTo(0, Math.max(0, place.top - scroller.getHeight() / 4));
+			if (times > 1) {
+				scrollTo(target, times - 1);
+			}
+		}, 60);
+	}
+
+	/** Five pulses of the accent over the item, a little over three seconds. */
+	private void flash(@NonNull View target) {
+		android.graphics.drawable.ColorDrawable light = new android.graphics.drawable.ColorDrawable(color(ChizuTheme.Slot.ACCENT));
+		light.setAlpha(0);
+		target.setForeground(light);
+		android.animation.ValueAnimator pulse = android.animation.ValueAnimator.ofFloat(0f, 5f);
+		pulse.setDuration(3200);
+		pulse.setInterpolator(new android.view.animation.LinearInterpolator());
+		pulse.addUpdateListener(a -> light.setAlpha(Math.round(
+				255 * 0.45f * (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * (float) a.getAnimatedValue())))));
+		pulse.addListener(new android.animation.AnimatorListenerAdapter() {
+			@Override
+			public void onAnimationEnd(@NonNull android.animation.Animator animation) {
+				target.setForeground(null);
+			}
+		});
+		pulse.start();
+	}
+
+	// ---------- about this app ----------
+
+	/** 5.6.0+014: what this app is — under the index, headed by its own launcher icon, folded until opened. */
+	private void addAboutBlock() {
+		Context c = requireContext();
+		View line = new View(c);
+		line.setBackgroundColor(role("section_divider"));
+		holder.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
+		LinearLayout header = new LinearLayout(c);
+		header.setGravity(Gravity.CENTER_VERTICAL);
+		header.setPadding(dp(SECTION_INSET_DP), dp(8), dp(BASE_INSET_DP), dp(4));
+		android.content.pm.PackageManager pm = c.getPackageManager();
+		LinearLayout words = new LinearLayout(c);
+		words.setOrientation(LinearLayout.VERTICAL);
+		TextView title = new TextView(c);
+		title.setText(c.getApplicationInfo().loadLabel(pm));
+		title.setTextSize(20);
+		title.setTypeface(currentGlobalOrDefault(), Typeface.BOLD);
+		title.setTextColor(role("heading"));
+		words.addView(title);
+		words.addView(textWideRule(title, role("heading_rule"), 2.5f));
+		int size = Math.max(dp(18), Math.round(1.25f * title.getTextSize()));
+		ImageView icon = new ImageView(c);
+		icon.setImageDrawable(c.getApplicationInfo().loadIcon(pm)); // in its own colours
+		LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(size, size);
+		iconParams.setMarginEnd(size / 2);
+		header.addView(icon, iconParams);
+		header.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		TextView chevron = new TextView(c);
+		chevron.setTextSize(20);
+		chevron.setTextColor(role("heading"));
+		chevron.setPadding(dp(10), 0, dp(4), 0);
+		header.addView(chevron);
+		holder.addView(header);
+
+		LinearLayout inner = new LinearLayout(c);
+		inner.setOrientation(LinearLayout.VERTICAL);
+		LinearLayout table = ChizuAbout.table(c, currentGlobalOrDefault());
+		table.setPadding(dp(SECTION_INSET_DP), dp(2), dp(BASE_INSET_DP), dp(4));
+		inner.addView(table);
+		body = inner;
+		addPillRow(getString(R.string.chizu_about_source), getString(R.string.chizu_about_repository), 0, false, true,
+				new ChizuRowIcons.Spec(R.drawable.ic_action_external_link, ChizuRowIcons.Role.VIEW), v -> {
+					try {
+						startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+								Uri.parse(getString(R.string.chizu_about_repository))));
+					} catch (android.content.ActivityNotFoundException e) {
+						Toast.makeText(requireContext(), R.string.no_activity_for_intent, Toast.LENGTH_LONG).show();
+					}
+				});
+		body = holder;
+		holder.addView(inner);
+		boolean open = ChizuPageState.isOpen(c, ChizuAbout.KEY);
+		inner.setVisibility(open ? View.VISIBLE : View.GONE);
+		chevron.setText(open ? "⌄" : "›");
+		header.setOnClickListener(v -> {
+			boolean now = inner.getVisibility() != View.VISIBLE;
+			ChizuPageState.setOpen(requireContext(), ChizuAbout.KEY, now);
+			inner.setVisibility(now ? View.VISIBLE : View.GONE);
+			chevron.setText(now ? "⌄" : "›");
+		});
+	}
+
 	private void toggleSection(@NonNull String key) {
 		setSectionOpen(key, !ChizuPageState.isOpen(requireContext(), key));
 	}
@@ -778,7 +962,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		wrapper.setPadding(0, first ? dp(12) : dp(10), 0, dp(2));
 		if (!first) {
 			View spacer = new View(requireContext());
-			spacer.setBackgroundColor(ChizuMenuPills.divider(requireContext())); // the darker accent, folded or open
+			spacer.setBackgroundColor(role("section_divider")); // the darker accent, folded or open
 			wrapper.addView(spacer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
 		}
 
@@ -792,11 +976,11 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		label.setText(labelRes);
 		label.setTextSize(20);
 		label.setTypeface(currentGlobalOrDefault(), Typeface.BOLD);
-		label.setTextColor(accent);
+		label.setTextColor(role("heading"));
 		// 5.6.0+003: the section's icon in the section's colour — the same pair as on its chip
 		int gutter = ChizuRowIcons.set(label, iconRes, tone, true);
 		labelCol.addView(label);
-		View rule = textWideRule(label, accent, 2.5f);
+		View rule = textWideRule(label, role("heading_rule"), 2.5f);
 		LinearLayout.LayoutParams ruleParams = (LinearLayout.LayoutParams) rule.getLayoutParams();
 		ruleParams.width = Math.max(0, ruleParams.width - gutter); // under the text, not under the icon
 		ruleParams.setMarginStart(gutter);
@@ -804,10 +988,11 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		header.addView(labelCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 		TextView chev = new TextView(requireContext());
 		chev.setTextSize(20);
-		chev.setTextColor(accent);
+		chev.setTextColor(role("heading"));
 		chev.setPadding(dp(10), 0, dp(4), 0);
 		header.addView(chev);
 		header.setOnClickListener(v -> toggleSection(key));
+		sectionHeaders.put(key, header);
 		wrapper.addView(header);
 
 		LinearLayout inner = new LinearLayout(requireContext());
@@ -834,9 +1019,9 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		label.setText(labelRes);
 		label.setTextSize(17);
 		label.setTypeface(currentGlobalOrDefault(), Typeface.BOLD);
-		label.setTextColor(accent);
+		label.setTextColor(role("subheading"));
 		sub.addView(label);
-		sub.addView(textWideRule(label, accent, 1.5f));
+		sub.addView(textWideRule(label, role("subheading"), 1.5f));
 
 		body.addView(sub);
 	}
@@ -875,7 +1060,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		value.setTypeface(currentGlobalOrDefault(), Typeface.BOLD);
 		if (status.dirName == null) {
 			value.setText(R.string.chizu_exim_dir_unset_page);
-			value.setTextColor(ChizuExim.WARN_COLOR);
+			value.setTextColor(role("warning_text"));
 		} else {
 			value.setText(status.dirName);
 			value.setTextColor(color(ChizuTheme.Slot.ACCENT));
@@ -886,7 +1071,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		TextView statusLine = new TextView(requireContext());
 		statusLine.setText(status.message);
 		statusLine.setTextSize(13);
-		statusLine.setTextColor(status.warn ? ChizuExim.WARN_COLOR : color(ChizuTheme.Slot.ACCENT));
+		statusLine.setTextColor(status.warn ? role("warning_text") : color(ChizuTheme.Slot.ACCENT));
 		applyGlobalFont(statusLine);
 		box.addView(statusLine);
 
@@ -909,8 +1094,6 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		ruled(row);
 
 		SwitchCompat toggle = flatSwitch();
-		toggle.setThumbTintList(ColorStateList.valueOf(color(ChizuTheme.Slot.ACCENT)));
-		toggle.setTrackTintList(ColorStateList.valueOf(color(ChizuTheme.Slot.DIVIDER)));
 		toggle.setChecked(checked);
 		toggle.setOnCheckedChangeListener((button, isChecked) -> listener.onChanged(isChecked));
 		row.addView(toggle);
@@ -927,9 +1110,6 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		ruled(row);
 
 		SwitchCompat toggle = flatSwitch();
-		int accent = color(ChizuTheme.Slot.ACCENT);
-		toggle.setThumbTintList(ColorStateList.valueOf(accent));
-		toggle.setTrackTintList(ColorStateList.valueOf(color(ChizuTheme.Slot.DIVIDER)));
 		toggle.setChecked(ChizuAutomation.isEnabled(requireContext()));
 		toggle.setOnCheckedChangeListener(
 				(button, checked) -> ChizuAutomation.setEnabled(requireContext(), checked));
@@ -951,8 +1131,6 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		ruled(row);
 
 		SwitchCompat toggle = flatSwitch();
-		toggle.setThumbTintList(ColorStateList.valueOf(color(ChizuTheme.Slot.ACCENT)));
-		toggle.setTrackTintList(ColorStateList.valueOf(color(ChizuTheme.Slot.DIVIDER)));
 		toggle.setChecked(ChizuAutomation.isTokenRequired(requireContext()));
 		toggle.setOnCheckedChangeListener((button, checked) -> {
 			ChizuAutomation.setTokenRequired(requireContext(), checked);
@@ -982,13 +1160,13 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		regenerate.setTextSize(14);
 		regenerate.setOnClickListener(v -> pillDialog(new AlertDialog.Builder(requireActivity())
 				.setMessage(R.string.chizu_automation_regenerate_confirm)
-				.setPositiveButton(android.R.string.ok, (dialog, which) -> {
+				.setPositiveButton(R.string.shared_string_ok, (dialog, which) -> {
 					ChizuAutomation.regenerate(requireContext());
 					buildRows();
 					Toast.makeText(requireContext(), R.string.chizu_automation_regenerated,
 							Toast.LENGTH_LONG).show();
 				})
-				.setNegativeButton(android.R.string.cancel, null)
+				.setNegativeButton(R.string.shared_string_cancel, null)
 				.show()));
 		row.addView(regenerate);
 
@@ -1015,7 +1193,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		TextView titleView = new TextView(requireContext());
 		titleView.setText(title);
 		titleView.setTextSize(16);
-		titleView.setTextColor(color(ChizuTheme.Slot.TEXT));
+		titleView.setTextColor(role("row_label"));
 		titleView.setTypeface(currentGlobalOrDefault(), Typeface.BOLD); // +067: bold label over its explanation
 		int gutter = rowIcon(titleView, title, ChizuRowIcons.SETTING);
 		labels.addView(titleView);
@@ -1023,7 +1201,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		TextView descrView = new TextView(requireContext());
 		descrView.setText(description);
 		descrView.setTextSize(13);
-		descrView.setTextColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+		descrView.setTextColor(role("row_note"));
 		applyGlobalFont(descrView);
 		descrView.setPaddingRelative(gutter, 0, 0, 0); // under the label's text, not under its icon
 		labels.addView(descrView);
@@ -1040,6 +1218,10 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 
 	/** Closes this settings page (the end of the export/import close chain). */
 	void closePage() {
+		if (getParentFragment() instanceof ChizuUiDialog dialog) {
+			dialog.dismiss();
+			return;
+		}
 		FragmentActivity activity = getActivity();
 		if (activity != null) {
 			activity.getSupportFragmentManager().popBackStack();
@@ -1128,7 +1310,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 						dialog.dismiss();
 						buildRows();
 					})
-					.setNegativeButton(android.R.string.cancel, null)
+					.setNegativeButton(R.string.shared_string_cancel, null)
 					.show());
 		});
 		body.addView(row);
@@ -1222,6 +1404,25 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 
 	private void addSliderRow(String label, int level, int min, int max, int current,
 			String unit, SliderListener listener, @Nullable PreviewConfigurator previewConfigurator) {
+		addSliderRow(label, level, min, max, current, v -> String.format(Locale.US, "%d%s", v, unit), listener, previewConfigurator);
+	}
+
+	/** A measure of the filter look: a slider over its steps, shown in its own unit. */
+	private void addMeasureRow(@NonNull ChizuFilterStyle.Measure m) {
+		addSliderRow(getString(m.labelRes), 1, 0, Math.round((m.max - m.min) / m.step),
+				Math.round((ChizuFilterStyle.get(requireContext(), m) - m.min) / m.step),
+				v -> {
+					float value = m.min + v * m.step;
+					String digits = value == Math.rint(value) ? String.valueOf(Math.round(value))
+							: String.format(Locale.US, "%.2f", value).replaceAll("0+$", "");
+					return digits + ("%".equals(m.unit) ? "%" : " " + m.unit);
+				},
+				(v, preview) -> ChizuFilterStyle.set(requireContext(), m, m.min + v * m.step), null);
+	}
+
+	private void addSliderRow(String label, int level, int min, int max, int current,
+			@NonNull java.util.function.IntFunction<String> shown, SliderListener listener,
+			@Nullable PreviewConfigurator previewConfigurator) {
 		LinearLayout row = tightRow(level);
 
 		TextView labelView = itemLabel(label);
@@ -1229,6 +1430,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		row.addView(labelView);
 
 		SeekBar seekBar = new SeekBar(requireContext());
+		ChizuPills.styleSlider(seekBar);
 		seekBar.setMax(max - min);
 		seekBar.setProgress(current - min);
 		seekBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.45f));
@@ -1237,7 +1439,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		TextView value = valueLabel();
 		value.setMinWidth(dp(52));
 		value.setGravity(Gravity.END);
-		value.setText(String.format(Locale.US, "%d%s", current, unit));
+		value.setText(shown.apply(current));
 		row.addView(value);
 
 		View preview = new View(requireContext());
@@ -1253,7 +1455,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			@Override
 			public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
 				int newValue = min + progress;
-				value.setText(String.format(Locale.US, "%d%s", newValue, unit));
+				value.setText(shown.apply(newValue));
 				listener.onChanged(newValue, preview);
 			}
 
@@ -1281,11 +1483,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 				rows.setOrientation(LinearLayout.VERTICAL);
 				rows.setVisibility(View.GONE);
 				LinearLayout header = tightRow(1);
-				TextView label = itemLabel("▸ " + group, null); // a sub-heading that folds, not a row
-				label.setTextColor(accent);
+				String title = getString(ChizuSpeeds.groupRes(group));
+				TextView label = itemLabel("▸ " + title, null); // a sub-heading that folds, not a row
+				label.setTextColor(role("subheading"));
 				label.setTypeface(currentGlobalOrDefault(), Typeface.BOLD);
 				header.addView(label);
-				String title = group;
+				speedHeaders.put(group, header);
 				// +103: a local for the group's own collapsible container — must not be named "body" (that is the
 				// section's row target field; a blanket rename once made this add the container to itself)
 				LinearLayout groupRows = rows;
@@ -1301,6 +1504,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 					groupRows.setVisibility(open ? View.VISIBLE : View.GONE);
 					label.setText((open ? "▾ " : "▸ ") + title);
 				});
+				rows.setTag(ROWS);
 				body.addView(header);
 				body.addView(rows);
 			}
@@ -1311,11 +1515,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	@NonNull
 	private View speedRow(@NonNull ChizuSpeeds.Row r) {
 		LinearLayout row = tightRow(2);
-		TextView labelView = itemLabel(r.label(), ChizuRowIcons.SPEED);
+		TextView labelView = itemLabel(r.label(getResources()), ChizuRowIcons.SPEED);
 		labelView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.5f));
 		row.addView(labelView);
 
 		SeekBar seekBar = new SeekBar(requireContext());
+		ChizuPills.styleSlider(seekBar);
 		seekBar.setMax(40); // 0 = OsmAnd, then 5 km/h steps to 200
 		seekBar.setProgress(ChizuSpeeds.get(requireContext(), r) / 5);
 		seekBar.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.5f));
@@ -1362,7 +1567,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			return "OsmAnd " + osmand;
 		}
 		if (r.limits.length == 0) {
-			return kmh + " km/h";
+			return kmh + getString(R.string.chizu_unit_kmh);
 		}
 		int plus = kmh - r.limits[0];
 		return kmh + " (" + (plus >= 0 ? "+" : "−") + Math.abs(plus) + ")";
@@ -1386,19 +1591,20 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		// counted off the main thread: reading every file's first line must not slow the page down
 		TextView stored = new TextView(requireContext());
 		stored.setText(R.string.chizu_diag_counting);
-		stored.setTextSize(12);
-		stored.setTextColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+		stored.setTextSize(13);
+		stored.setTextColor(role("row_note"));
+		applyGlobalFont(stored);
 		stored.setPadding(indent(2), dp(6), dp(BASE_INSET_DP), 0);
 		body.addView(stored);
 		Context c = requireContext().getApplicationContext();
 		new Thread(() -> {
 			ChizuDiag.Summary s = ChizuDiag.summarize(c);
 			String text = s.files == 0 ? c.getString(R.string.chizu_diag_stored_none)
-					: c.getString(R.string.chizu_diag_stored, files(s.files, s.bytes) + ", " + span(s.first, s.last));
+					: c.getString(R.string.chizu_diag_stored, files(app, s.files, s.bytes) + ", " + span(s.first, s.last));
 			app.runInUIThread(() -> stored.setText(text));
 		}, "chizu-diag-count").start();
 
-		addSliderRow(getString(R.string.chizu_diag_keep), 2, 0, 60, ChizuDiag.getKeepDays(c), " d",
+		addSliderRow(getString(R.string.chizu_diag_keep), 2, 0, 60, ChizuDiag.getKeepDays(c), getString(R.string.chizu_unit_days),
 				(value, preview) -> {
 					ChizuDiag.setKeepDays(c, value);
 					diagCleanupDue = true;
@@ -1414,11 +1620,8 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 						return;
 					}
 					Uri tree = ChizuDiag.getExportTree(requireContext());
-					Uri initial = tree != null
-							? android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,
-									android.provider.DocumentsContract.getTreeDocumentId(tree))
-							: android.provider.DocumentsContract.buildDocumentUri(
-									"com.android.externalstorage.documents", "primary:tmp");
+					Uri initial = tree != null ? tree
+							: Uri.fromFile(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "tmp"));
 					diagExportLauncher.launch(initial);
 				});
 		addPillRow(getString(R.string.chizu_diag_share), getString(R.string.chizu_diag_share_descr), 2,
@@ -1427,7 +1630,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			if (share == null) {
 				Toast.makeText(requireContext(), R.string.chizu_diag_export_nothing, Toast.LENGTH_SHORT).show();
 			} else {
-				startActivity(share);
+				ChizuShare.show(requireActivity(), share);
 			}
 		});
 		addPillRow(getString(R.string.chizu_diag_purge), getString(R.string.chizu_diag_purge_descr), 2,
@@ -1469,7 +1672,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			TextView d = new TextView(requireContext());
 			d.setText(descr);
 			d.setTextSize(13);
-			d.setTextColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+			d.setTextColor(role("row_note"));
 			applyGlobalFont(d);
 			d.setPadding(pill.getCompoundPaddingLeft(), dp(2), 0, 0); // under the label's text, not the pill's edge or its icon
 			box.addView(d);
@@ -1497,15 +1700,16 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			spec = ChizuRowIcons.SETTING;
 		}
 		// a destructive action lends its red to frame and label, still unfilled
-		int ink = spec.role == ChizuRowIcons.Role.DELETE ? spec.role.color(requireContext()) : color(ChizuTheme.Slot.ACCENT);
+		boolean deletes = spec.role == ChizuRowIcons.Role.DELETE;
+		int ink = deletes ? spec.role.color(requireContext()) : role("pill_text");
 		TextView pill = new TextView(requireContext());
 		pill.setText(opens ? title + "  ›" : title);
 		pill.setTextSize(16);
 		pill.setTextColor(ink);
 		pill.setTypeface(currentGlobalOrDefault(), main ? Typeface.BOLD : Typeface.NORMAL);
 		pill.setPadding(dp(16), dp(9), dp(16), dp(9));
-		pill.setBackground(ChizuPills.drawable(requireContext(), ink,
-				color(ChizuTheme.Slot.BACKGROUND), main));
+		pill.setBackground(ChizuPills.drawable(requireContext(), deletes ? ink : role("pill_frame"),
+				role("pill_ground"), main));
 		ChizuRowIcons.set(pill, spec.icon, spec.role.color(requireContext()), true); // the icon inside the pill, at its left
 		pill.setClickable(true);
 		pill.setFocusable(true);
@@ -1515,7 +1719,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	/** A thin dim-gold rule down the item's left edge, ~10 dp before its text (rows that carry an explanation). */
 	private void ruled(@NonNull LinearLayout row) {
 		View rule = new View(requireContext());
-		rule.setBackgroundColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+		rule.setBackgroundColor(role("row_rule"));
 		LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(2), ViewGroup.LayoutParams.MATCH_PARENT);
 		params.setMarginEnd(dp(10));
 		row.addView(rule, 0, params);
@@ -1531,7 +1735,13 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 
 	/** Shown dialogs get the pill buttons: the positive one the main pill. */
 	private void pillDialog(@NonNull AlertDialog dialog) {
+		pillDialog(dialog, false);
+	}
+
+	/** {@code deletes}: the main pill lends the warning red to frame and label. */
+	private void pillDialog(@NonNull AlertDialog dialog, boolean deletes) {
 		ChizuPills.styleDialog(dialog);
+		ChizuPills.styleButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, deletes);
 	}
 
 	private void onDiagExportDirChosen(@Nullable Uri tree) {
@@ -1571,18 +1781,19 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 			long[] v = k.getValue();
 			int label = "drive".equals(k.getKey()) ? R.string.chizu_diag_kind_drive
 					: "roads".equals(k.getKey()) ? R.string.chizu_diag_kind_roads : R.string.chizu_diag_kind_other;
-			msg.append(getString(label)).append(": ").append(files((int) v[0], v[1])).append(",\n    ")
+			msg.append(getString(label)).append(": ").append(files(app, (int) v[0], v[1])).append(",\n    ")
 					.append(span(v[2], v[3])).append("\n");
 		}
 		msg.append("\n");
-		java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("EEE yyyy-MM-dd", Locale.US);
+		java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("EEE yyyy-MM-dd", app.getLocaleHelper().getPreferredLocale() == null
+				? Locale.getDefault() : app.getLocaleHelper().getPreferredLocale());
 		java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("HH:mm", Locale.US);
 		for (long[] d : s.days.values()) {
 			msg.append(day.format(new java.util.Date(d[0]))).append("  ")
 					.append(time.format(new java.util.Date(d[0]))).append("–")
 					.append(time.format(new java.util.Date(d[1]))).append("\n");
 		}
-		msg.append("\n").append(files(s.files, s.bytes)).append(", ").append(span(s.first, s.last)).append(".");
+		msg.append("\n").append(files(app, s.files, s.bytes)).append(", ").append(span(s.first, s.last)).append(".");
 		pillDialog(new AlertDialog.Builder(requireActivity())
 				.setTitle(R.string.chizu_diag_purge_title)
 				.setMessage(msg.toString())
@@ -1591,13 +1802,14 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 					Toast.makeText(requireContext(), getString(R.string.chizu_diag_purge_done, n), Toast.LENGTH_SHORT).show();
 					buildRows();
 				})
-				.setNegativeButton(android.R.string.cancel, null)
-				.show());
+				.setNegativeButton(R.string.shared_string_cancel, null)
+				.show(), true);
 	}
 
 	@NonNull
-	private static String files(int count, long bytes) {
-		return String.format(Locale.US, "%d %s, %.1f MB", count, count == 1 ? "file" : "files", bytes / 1048576.0);
+	private static String files(@NonNull Context c, int count, long bytes) {
+		return c.getResources().getQuantityString(R.plurals.chizu_diag_files, count, count,
+				String.format(Locale.US, "%.1f", bytes / 1048576.0));
 	}
 
 	@NonNull
@@ -1609,15 +1821,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	/** “/sdcard/tmp” for a tree on the phone's storage, else the tree's own name. */
 	@NonNull
 	private String treeLabel(@NonNull Uri tree) {
-		try {
-			String id = android.provider.DocumentsContract.getTreeDocumentId(tree);
-			if (id.startsWith("primary:")) {
-				return "/sdcard/" + id.substring("primary:".length());
-			}
-			return id;
-		} catch (Exception e) {
-			return tree.toString();
-		}
+		return ChizuFiles.label(tree);
 	}
 
 	private void addResetRow(int level) {
@@ -1625,13 +1829,13 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		addPillRow(getString(R.string.chizu_reset_all), null, level, false, false,
 				v -> pillDialog(new AlertDialog.Builder(requireActivity())
 						.setMessage(R.string.chizu_reset_all_confirm)
-						.setPositiveButton(android.R.string.ok, (dialog, which) -> {
+						.setPositiveButton(R.string.shared_string_ok, (dialog, which) -> {
 							ChizuTheme.clearAll(requireContext());
 							ChizuFonts.setGlobalFamily("");
 							ChizuFonts.setGlobalWeight(0);
 							buildRows();
 						})
-						.setNegativeButton(android.R.string.cancel, null)
+						.setNegativeButton(R.string.shared_string_cancel, null)
 						.show()));
 	}
 
@@ -1642,8 +1846,9 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	private void addNoteRow(@NonNull String label, int level) {
 		TextView note = new TextView(requireContext());
 		note.setText(label);
-		note.setTextSize(12);
-		note.setTextColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+		note.setTextSize(13);
+		note.setTextColor(role("row_note"));
+		applyGlobalFont(note);
 		note.setPadding(indent(level), dp(6), dp(BASE_INSET_DP), 0);
 		body.addView(note);
 	}
@@ -1671,7 +1876,7 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		TextView view = new TextView(requireContext());
 		view.setText(label);
 		view.setTextSize(16);
-		view.setTextColor(color(ChizuTheme.Slot.TEXT));
+		view.setTextColor(role("row_label"));
 		applyGlobalFont(view);
 		rowIcon(view, label, fallback);
 		view.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1681,14 +1886,15 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 	private TextView valueLabel() {
 		TextView view = new TextView(requireContext());
 		view.setTextSize(15);
-		view.setTextColor(color(ChizuTheme.Slot.TEXT_SECONDARY));
+		view.setTextColor(role("row_value"));
+		applyGlobalFont(view);
 		return view;
 	}
 
 	private void setSwatch(View view, @ColorInt int fill) {
 		GradientDrawable drawable = new GradientDrawable();
 		drawable.setColor(fill);
-		drawable.setStroke(Math.max(1, dp(1)), color(ChizuTheme.Slot.DIVIDER));
+		drawable.setStroke(Math.max(1, dp(1)), role("swatch_frame"));
 		drawable.setCornerRadius(dp(4));
 		view.setBackground(drawable);
 	}
@@ -1732,6 +1938,28 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		return dot > 0 ? family.substring(0, dot) : family;
 	}
 
+	private void onTagListChosen(@Nullable Uri uri) {
+		if (uri == null) {
+			return;
+		}
+		java.io.File file = ChizuFiles.isOwn() ? ChizuFiles.path(uri) : null;
+		if (file == null || !file.isFile()) {
+			Toast.makeText(requireContext(), R.string.chizu_tag_list_not_here, Toast.LENGTH_LONG).show();
+			return;
+		}
+		net.osmand.plus.chizu.files.SkTagStore.store(requireContext(), file.getPath());
+		buildRows();
+	}
+
+	/** The system's page where the access to all files is given, or taken back. */
+	private void openAllFilesAccess() {
+		android.content.Intent own = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+				Uri.parse("package:" + requireContext().getPackageName()));
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+			net.osmand.plus.utils.AndroidUtils.startActivityIfSafe(requireContext(), own);
+		}
+	}
+
 	private void onFontImported(@Nullable Uri uri) {
 		if (uri == null) {
 			return;
@@ -1743,6 +1971,12 @@ public class ChizuUiFragment extends BaseOsmAndFragment {
 		} else {
 			Toast.makeText(requireContext(), R.string.chizu_font_import_failed, Toast.LENGTH_SHORT).show();
 		}
+	}
+
+	/** The colour of one item, by its key in the role table. */
+	@ColorInt
+	private int role(@NonNull String key) {
+		return ChizuRoles.color(requireContext(), key);
 	}
 
 	private int color(ChizuTheme.Slot slot) {

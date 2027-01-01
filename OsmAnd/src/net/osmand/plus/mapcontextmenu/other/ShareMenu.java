@@ -99,11 +99,7 @@ public class ShareMenu extends BaseMenuController {
 		menu.address = address;
 		menu.urlLink = urlLink;
 
-		if (Build.VERSION.SDK_INT >= 34) {
-			showNativeShareDialog(menu, activity.getApp(), activity);
-		} else {
-			ShareMenuFragment.showInstance(activity.getSupportFragmentManager(), menu);
-		}
+		ShareMenuFragment.showInstance(activity.getSupportFragmentManager(), menu); // 白い熊 地図, as below
 	}
 
 	public static void show(LatLon latLon, String title, String address, String urlLink, @NonNull OsmandApplication app, @NonNull FragmentActivity activity) {
@@ -119,55 +115,14 @@ public class ShareMenu extends BaseMenuController {
 		menu.urlLink = urlLink;
 		menu.isFavorite = isFavorite;
 
-		if (Build.VERSION.SDK_INT >= 34) {
-			showNativeShareDialog(menu, app, null);
-		} else {
-			ShareMenuFragment.showInstance(activity.getSupportFragmentManager(), menu);
-		}
+		// 白い熊 地図 5.6.0+014: the app's own list on every Android; its "Share…" opens our share dialog
+		ShareMenuFragment.showInstance(activity.getSupportFragmentManager(), menu);
 	}
 
 	public void share(@NonNull ShareItem item) {
 		MapActivity activity = getMapActivity();
 		setupSharingFields(app, activity);
 		startAction(app, item, sms, address, title, coordinates, geoUrl, urlLink);
-	}
-
-	@RequiresApi(api = 34)
-	private static void showNativeShareDialog(@NonNull ShareMenu menu, @NonNull OsmandApplication app, @Nullable MapActivity activity) {
-		menu.setupSharingFields(app, activity);
-
-		List<ShareItem> items = ShareItem.getNativeShareItems();
-		ChooserAction[] actions = new ChooserAction[items.size()];
-
-		Intent intent = new Intent(app, ShareSheetReceiver.class);
-		intent.putExtra(KEY_SHARE_SMS, menu.sms);
-		intent.putExtra(KEY_SHARE_ADDRESS, menu.address);
-		intent.putExtra(KEY_SHARE_TITLE, menu.title);
-		intent.putExtra(KEY_SHARE_COORDINATES, menu.coordinates);
-		intent.putExtra(KEY_SHARE_GEOURL, menu.geoUrl);
-		if (menu.urlLink != null) {
-			intent.putExtra(KEY_SHARE_LINK, menu.urlLink);
-		}
-
-		for (int i = 0; i < items.size(); i++) {
-			ShareItem item = items.get(i);
-			intent.putExtra(KEY_SHARE_ACTION_ID, item.ordinal());
-
-			PendingIntent pendingIntent = PendingIntent.getBroadcast(app, item.ordinal(),
-					intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-			actions[i] = new ChooserAction.Builder(Icon.createWithResource(app, item.getIconId()),
-					app.getString(item.getTitleId()), pendingIntent).build();
-		}
-
-		Intent sendIntent = new Intent(Intent.ACTION_SEND);
-		sendIntent.setType("text/plain");
-		sendIntent.putExtra(Intent.EXTRA_TEXT, menu.sms);
-		sendIntent.setAction(Intent.ACTION_SEND);
-
-		Intent shareIntent = Intent.createChooser(sendIntent, null);
-		shareIntent.putExtra(Intent.EXTRA_CHOOSER_CUSTOM_ACTIONS, actions);
-		AndroidUtils.startActivityIfSafe(app, sendIntent, shareIntent);
 	}
 
 	private void setupSharingFields(OsmandApplication app, @Nullable MapActivity activity) {

@@ -1,39 +1,34 @@
 package net.osmand.plus.plugins.astronomy.search
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.content.res.AppCompatResources
-import android.widget.PopupWindow
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.appbar.AppBarLayout
-import com.google.android.material.appbar.CollapsingToolbarLayout
-import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.search.SearchBar
-import com.google.android.material.search.SearchView
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.osmand.plus.R
 import net.osmand.plus.base.BaseFullScreenDialogFragment
+import net.osmand.plus.chizu.ChizuFilterHead
+import net.osmand.plus.chizu.ChizuFilterModel
+import net.osmand.plus.chizu.ChizuFilterPrefs
+import net.osmand.plus.chizu.ChizuFilterStyle
 import net.osmand.plus.helpers.AndroidUiHelper
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.plugins.astronomy.AstroDataProvider
@@ -48,12 +43,7 @@ import net.osmand.plus.utils.InsetTarget
 import net.osmand.plus.utils.InsetTargetsCollection
 import net.osmand.plus.utils.InsetsUtils
 import net.osmand.plus.widgets.dialogbutton.DialogButton
-import net.osmand.plus.widgets.popup.PopUpMenu
-import net.osmand.plus.widgets.popup.PopUpMenuDisplayData
-import net.osmand.plus.widgets.popup.PopUpMenuItem
-import net.osmand.plus.widgets.popup.PopUpMenuWidthMode
 import java.util.Locale
-import com.google.android.material.R as MaterialR
 
 class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 
@@ -62,24 +52,16 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		FULL_SEARCH
 	}
 
-	private enum class FullSearchMode {
-		BROWSE,
-		INPUT
-	}
-
-	private enum class InputPresentation {
-		EXPLORE_BAR,
-		STANDALONE
-	}
-
-	private enum class HideTarget {
-		EXPLORE,
-		BROWSE
-	}
-
 	private data class CatalogsBackState(
 		val query: String,
 		val sortMode: StarMapSearchSortMode
+	)
+
+	private data class ExploreKind(
+		val category: StarMapSearchCategoryFilter,
+		@StringRes val titleRes: Int,
+		val iconRes: Int,
+		val colorKey: String
 	)
 
 	private data class ExploreRowConfig(
@@ -106,25 +88,9 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 	private lateinit var searchResultsPanel: View
 	private lateinit var searchRecycler: RecyclerView
 	private lateinit var exploreContainer: View
-	private lateinit var fullSearchContainer: View
-	private lateinit var fullSearchAppBar: AppBarLayout
-	private lateinit var fullSearchResultsHost: FrameLayout
-	private lateinit var exploreSearchInputResultsHost: FrameLayout
-	private lateinit var fullSearchInputResultsHost: FrameLayout
+	private lateinit var fullSearchContainer: LinearLayout
+	private lateinit var filterHead: ChizuFilterHead
 	private lateinit var exploreSearchBar: SearchBar
-	private lateinit var fullSearchAnchorBar: SearchBar
-	private lateinit var fullSearchBrowseHeader: CollapsingToolbarLayout
-	private lateinit var exploreSearchInputView: SearchView
-	private lateinit var fullSearchInputView: SearchView
-	private lateinit var fullSearchBrowseToolbar: MaterialToolbar
-	private lateinit var myDataTabs: TabLayout
-	private lateinit var exploreSearchEditText: EditText
-	private lateinit var fullSearchEditText: EditText
-	private lateinit var sortButton: View
-	private lateinit var filterButton: View
-	private lateinit var sortIcon: ImageView
-	private lateinit var sortText: TextView
-	private lateinit var filterText: TextView
 	private lateinit var sortProgress: View
 	private lateinit var emptyStateContainer: View
 	private lateinit var emptyStateIcon: ImageView
@@ -142,22 +108,14 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 	private lateinit var catalogsViewAllRow: View
 	private lateinit var catalogsViewAllCount: TextView
 
-	private var sortPopup: PopupWindow? = null
-	private var filterPopup: PopupWindow? = null
 	private var filterAndSortJob: Job? = null
 	private var filterAndSortRequestId = 0
 	private var catalogDescriptions: Map<String, String>? = null
 	private var catalogDescriptionsJob: Job? = null
 
 	private var currentMode: ScreenMode = ScreenMode.EXPLORE
-	private var currentFullSearchMode: FullSearchMode = FullSearchMode.INPUT
-	private var currentInputPresentation: InputPresentation = InputPresentation.EXPLORE_BAR
 	private var wasInfoHeaderVisible = false
-	private var defaultBrowseHeaderHeight = 0
 	private val widToDisplayName = mutableMapOf<String, String>()
-	private var suppressQueryDispatch = false
-	private var pendingSearchQueryRestore = false
-	private var pendingSearchHideTarget: HideTarget? = null
 	private var previousSoftInputMode: Int? = null
 	private var catalogsBackState: CatalogsBackState? = null
 	private var dismissOnBrowseBack = false
@@ -183,7 +141,14 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 
 		private const val ARG_INITIAL_CATALOG_WID = "initial_catalog_wid"
 		private const val KEY_MODE = "mode"
-		private const val KEY_FULL_SEARCH_MODE = "full_search_mode"
+
+		private const val GROUP_VISIBLE = "visible"
+		private const val GROUP_MY_DATA = "mydata"
+		private const val GROUP_SORT = "sort"
+		private const val NAKED_EYE = "eye"
+		private const val SORT_NAME = "name"
+		private const val SORT_ADDED = "added"
+
 		private const val KEY_CATALOGS_BACK_QUERY = "catalogs_back_query"
 		private const val KEY_CATALOGS_BACK_SORT = "catalogs_back_sort"
 		private const val KEY_DISMISS_ON_BROWSE_BACK = "dismiss_on_browse_back"
@@ -238,7 +203,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 	override fun onSaveInstanceState(outState: Bundle) {
 		super.onSaveInstanceState(outState)
 		outState.putString(KEY_MODE, currentMode.name)
-		outState.putString(KEY_FULL_SEARCH_MODE, currentFullSearchMode.name)
 		catalogsBackState?.let {
 			outState.putString(KEY_CATALOGS_BACK_QUERY, it.query)
 			outState.putString(KEY_CATALOGS_BACK_SORT, it.sortMode.name)
@@ -268,11 +232,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 			openFullSearch(StarMapSearchQuickPresetType.CATALOG_WID, initialCatalogWid)
 			return
 		}
-		pendingSearchQueryRestore = savedInstanceState != null
-		applyMode(
-			currentMode,
-			requestKeyboard = currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.INPUT
-		)
+		applyMode(currentMode, requestKeyboard = false)
 		applyFiltersAndSort(scrollToTop = false)
 	}
 
@@ -307,7 +267,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		if (::sortProgress.isInitialized) {
 			sortProgress.isVisible = false
 		}
-		dismissPopups()
 		restoreSearchSoftInputMode()
 		super.onDestroyView()
 	}
@@ -324,29 +283,20 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 				.applyPadding(true)
 				.build()
 		)
-		collection.replace(InsetTarget.createCollapsingAppBar(R.id.full_search_app_bar))
+		collection.add(
+			InsetTarget.createCustomBuilder(R.id.full_search_container)
+				.portraitSides(InsetsUtils.InsetSide.TOP)
+				.landscapeSides(InsetsUtils.InsetSide.TOP, InsetsUtils.InsetSide.LEFT, InsetsUtils.InsetSide.RIGHT)
+				.applyPadding(true)
+				.build()
+		)
 		return collection
 	}
 
 	private fun bindViews(root: View) {
 		exploreContainer = root.findViewById(R.id.explore_mode_container)
 		fullSearchContainer = root.findViewById(R.id.full_search_container)
-		fullSearchAppBar = root.findViewById(R.id.full_search_app_bar)
-		fullSearchResultsHost = root.findViewById(R.id.full_search_results_host)
-		exploreSearchInputResultsHost = root.findViewById(R.id.explore_search_input_results_host)
-		fullSearchInputResultsHost = root.findViewById(R.id.full_search_input_results_host)
 		exploreSearchBar = root.findViewById(R.id.explore_search_bar)
-		fullSearchAnchorBar = root.findViewById(R.id.full_search_anchor_bar)
-		fullSearchBrowseHeader = root.findViewById(R.id.full_search_browse_header)
-		defaultBrowseHeaderHeight = fullSearchBrowseHeader.layoutParams.height
-		myDataTabs = root.findViewById(R.id.my_data_tabs)
-		exploreSearchInputView = root.findViewById(R.id.explore_search_input_view)
-		exploreSearchInputView.setVisible(false)
-		fullSearchInputView = root.findViewById(R.id.full_search_input_view)
-		fullSearchInputView.setVisible(false)
-		fullSearchBrowseToolbar = root.findViewById(R.id.full_search_browse_toolbar)
-		exploreSearchEditText = exploreSearchInputView.editText
-		fullSearchEditText = fullSearchInputView.editText
 		recentChipsContainer = root.findViewById(R.id.recent_chips_container)
 		recentChipsScroll = root.findViewById(R.id.recent_chips_scroll)
 		watchNowRow = root.findViewById(R.id.watch_now_row)
@@ -358,12 +308,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		catalogsViewAllRow = root.findViewById(R.id.catalogs_view_all_row)
 		catalogsViewAllCount = root.findViewById(R.id.catalogs_view_all_count)
 
-		searchResultsPanel = themedInflater.inflate(R.layout.view_star_search_results_panel, fullSearchResultsHost, false)
-		sortButton = searchResultsPanel.findViewById(R.id.sort_button)
-		filterButton = searchResultsPanel.findViewById(R.id.filter_button)
-		sortIcon = searchResultsPanel.findViewById(R.id.sort_icon)
-		sortText = searchResultsPanel.findViewById(R.id.sort_text)
-		filterText = searchResultsPanel.findViewById(R.id.filter_text)
+		searchResultsPanel = themedInflater.inflate(R.layout.view_star_search_results_panel, fullSearchContainer, false)
 		sortProgress = searchResultsPanel.findViewById(R.id.sort_progress)
 		emptyStateContainer = searchResultsPanel.findViewById(R.id.empty_state_container)
 		emptyStateIcon = searchResultsPanel.findViewById(R.id.empty_state_icon)
@@ -372,7 +317,10 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		emptyStateResetButton = searchResultsPanel.findViewById(R.id.empty_state_reset_button)
 		applyEmptyStateButtonStyle()
 		searchRecycler = searchResultsPanel.findViewById(R.id.search_results)
-		attachSearchResultsPanel(fullSearchResultsHost)
+		fullSearchContainer.addView(
+			searchResultsPanel,
+			LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+		)
 	}
 
 	private fun setupSearchRecycler() {
@@ -398,7 +346,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		searchRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
 			override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
 				if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-					AndroidUtils.hideSoftKeyboard(requireActivity(), getActiveSearchEditText())
+					filterHead.ownField?.let { AndroidUtils.hideSoftKeyboard(requireActivity(), it) }
 				}
 			}
 		})
@@ -433,143 +381,12 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		}
 	}
 
-	private fun setupListeners() {
-		setupMyDataTabs()
-		bindExploreSearchBarListeners()
-		fullSearchBrowseToolbar.setNavigationOnClickListener { handleBrowseBackNavigation() }
-		fullSearchBrowseToolbar.setOnMenuItemClickListener { item ->
-			if (item.itemId == R.id.action_search) {
-				switchToInputMode()
-				true
-			} else {
-				false
-			}
-		}
-		exploreSearchInputView.addTransitionListener { _, _, newState ->
-			when (newState) {
-				SearchView.TransitionState.SHOWN -> handleSearchViewShown(InputPresentation.EXPLORE_BAR)
-				SearchView.TransitionState.HIDDEN -> handleSearchViewHidden(InputPresentation.EXPLORE_BAR)
-				else -> Unit
-			}
-		}
-		fullSearchInputView.addTransitionListener { _, _, newState ->
-			when (newState) {
-				SearchView.TransitionState.SHOWN -> handleSearchViewShown(InputPresentation.STANDALONE)
-				SearchView.TransitionState.HIDDEN -> handleSearchViewHidden(InputPresentation.STANDALONE)
-				else -> Unit
-			}
-		}
-		emptyStateResetButton.setOnClickListener { handleEmptyStateAction() }
-		sortButton.setOnClickListener { showSortPopup(sortButton) }
-		filterButton.setOnClickListener { showFilterPopup(filterButton) }
-
-		val textWatcher = object : TextWatcher {
-			override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-			override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-			override fun afterTextChanged(s: Editable?) {
-				if (suppressQueryDispatch || pendingSearchQueryRestore) {
-					return
-				}
-				val newQuery = s?.toString().orEmpty()
-				if (newQuery != searchState.query) {
-					searchState.query = newQuery
-					applyFiltersAndSort(scrollToTop = true)
-				}
-			}
-		}
-		exploreSearchEditText.addTextChangedListener(textWatcher)
-		fullSearchEditText.addTextChangedListener(textWatcher)
-	}
-
-	private fun setupMyDataTabs() {
-		myDataTabs.removeAllTabs()
-		myDataTabs.addTab(myDataTabs.newTab().setText(R.string.favorites_item))
-		myDataTabs.addTab(myDataTabs.newTab().setText(R.string.astro_daily_path))
-		myDataTabs.addTab(myDataTabs.newTab().setText(R.string.astro_directions))
-		myDataTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-			override fun onTabSelected(tab: TabLayout.Tab) {
-				val preset = when (tab.position) {
-					0 -> StarMapSearchQuickPresetType.MY_DATA_FAVORITES
-					1 -> StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH
-					else -> StarMapSearchQuickPresetType.MY_DATA_DIRECTIONS
-				}
-				if (searchState.quickPresetType == preset) {
-					return
-				}
-				searchState.selectQuickPreset(preset, null)
-				currentFullSearchMode = FullSearchMode.BROWSE
-				applyMode(ScreenMode.FULL_SEARCH, requestKeyboard = false)
-				applyFiltersAndSort(scrollToTop = true)
-			}
-
-			override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-			override fun onTabReselected(tab: TabLayout.Tab) = Unit
-		})
-	}
-
-	private fun updateBrowseToolbarAppearance() {
-		val iconColor = ColorUtilities.getDefaultIconColor(requireContext(), nightMode)
-		exploreSearchBar.navigationIcon?.setTint(iconColor)
-		exploreSearchBar.menu.findItem(R.id.action_search)?.icon?.setTint(iconColor)
-		fullSearchAnchorBar.navigationIcon?.setTint(iconColor)
-		fullSearchBrowseToolbar.navigationIcon?.setTint(iconColor)
-		fullSearchBrowseToolbar.menu.findItem(R.id.action_search)?.icon?.setTint(iconColor)
-		fullSearchBrowseToolbar.menu.findItem(R.id.action_search)?.isVisible = !isMyDataMode()
-	}
-
-	private fun attachSearchResultsPanel(host: FrameLayout) {
-		(searchResultsPanel.parent as? ViewGroup)?.removeView(searchResultsPanel)
-		host.addView(
-			searchResultsPanel,
-			FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-		)
-	}
-
-	private fun getSearchView(presentation: InputPresentation): SearchView {
-		return if (presentation == InputPresentation.EXPLORE_BAR) {
-			exploreSearchInputView
-		} else {
-			fullSearchInputView
-		}
-	}
-
-	private fun getSearchResultsHost(presentation: InputPresentation): FrameLayout {
-		return if (presentation == InputPresentation.EXPLORE_BAR) {
-			exploreSearchInputResultsHost
-		} else {
-			fullSearchInputResultsHost
-		}
-	}
-
-	private fun getSearchEditText(presentation: InputPresentation): EditText {
-		return if (presentation == InputPresentation.EXPLORE_BAR) {
-			exploreSearchEditText
-		} else {
-			fullSearchEditText
-		}
-	}
-
-	private fun getActiveSearchView(): SearchView? {
-		return when {
-			::exploreSearchInputView.isInitialized && exploreSearchInputView.isShowing -> exploreSearchInputView
-			::fullSearchInputView.isInitialized && fullSearchInputView.isShowing -> fullSearchInputView
-			else -> null
-		}
-	}
-
-	private fun getActiveSearchEditText(): EditText {
-		return getSearchEditText(currentInputPresentation)
-	}
-
 	private fun applySearchSoftInputMode() {
 		val window = activity?.window ?: return
 		if (previousSoftInputMode == null) {
 			previousSoftInputMode = window.attributes.softInputMode
 		}
 		window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-		exploreSearchInputView.updateSoftInputMode()
-		fullSearchInputView.updateSoftInputMode()
 	}
 
 	private fun restoreSearchSoftInputMode() {
@@ -597,9 +414,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		}
 		currentMode = savedInstanceState.getString(KEY_MODE)?.let { runCatching { ScreenMode.valueOf(it) }.getOrNull() }
 			?: ScreenMode.EXPLORE
-		currentFullSearchMode = savedInstanceState.getString(KEY_FULL_SEARCH_MODE)?.let {
-			runCatching { FullSearchMode.valueOf(it) }.getOrNull()
-		} ?: FullSearchMode.INPUT
 		val catalogsBackSort = savedInstanceState.getString(KEY_CATALOGS_BACK_SORT)?.let {
 			runCatching { StarMapSearchSortMode.valueOf(it) }.getOrNull()
 		}
@@ -659,6 +473,320 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 				openFullSearch(config.quickPresetType, null)
 			}
 		}
+	}
+
+	private fun setupListeners() {
+		bindExploreSearchBarListeners()
+		val iconColor = ColorUtilities.getDefaultIconColor(requireContext(), nightMode)
+		exploreSearchBar.navigationIcon?.setTint(iconColor)
+		exploreSearchBar.menu.findItem(R.id.action_search)?.icon?.setTint(iconColor)
+		emptyStateResetButton.setOnClickListener { handleEmptyStateAction() }
+		setupFilterHead()
+	}
+
+	// ---- 白い熊 地図 5.6.0+016: one list under the filter head, in place of the browse page, the two
+	// search views, the tabs of “my data” and the sort and filter popups
+
+	private fun setupFilterHead() {
+		filterHead = ChizuFilterHead(fullSearchContainer.context, "stars")
+		filterHead.id = R.id.chizu_filter_head
+		filterHead.setBack { handleBrowseBackNavigation() }
+		filterHead.useOwnField(getString(R.string.chizu_fl_hint_stars))
+		filterHead.setListener(filterListener)
+		filterHead.attachScrolling(searchRecycler)
+		fullSearchContainer.addView(
+			filterHead, 0,
+			LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+		)
+		filterHead.setQueryText(searchState.query)
+	}
+
+	private val filterListener = object : ChizuFilterHead.Listener {
+		override fun onQuery(text: String) {
+			if (text != searchState.query) {
+				searchState.query = text
+				applyFiltersAndSort(scrollToTop = true)
+			}
+		}
+
+		override fun onClearAll() {
+			searchState.clearFilters()
+			applyFiltersAndSort(scrollToTop = true)
+		}
+
+		override fun onState(stateId: String?) {
+			searchState.selectCategory(stateId?.let(StarMapSearchCategoryFilter::valueOf))
+			applyFiltersAndSort(scrollToTop = true)
+		}
+
+		override fun onChip(group: ChizuFilterModel.Group, chip: ChizuFilterModel.Chip) {
+			val on = chip.on != ChizuFilterModel.Chip.OFF
+			when (group.id) {
+				GROUP_SORT -> searchState.sortMode = when (chip.id) {
+					SORT_NAME -> if (searchState.sortMode == StarMapSearchSortMode.NAME_ASC) {
+						StarMapSearchSortMode.NAME_DESC
+					} else {
+						StarMapSearchSortMode.NAME_ASC
+					}
+					SORT_ADDED -> if (searchState.sortMode == StarMapSearchSortMode.NEWEST_FIRST) {
+						StarMapSearchSortMode.OLDEST_FIRST
+					} else {
+						StarMapSearchSortMode.NEWEST_FIRST
+					}
+					else -> StarMapSearchSortMode.valueOf(chip.id)
+				}
+				GROUP_MY_DATA -> {
+					searchState.myData = if (on) null else StarMapSearchQuickPresetType.valueOf(chip.id)
+					if (searchState.myData == null && (searchState.sortMode == StarMapSearchSortMode.NEWEST_FIRST ||
+							searchState.sortMode == StarMapSearchSortMode.OLDEST_FIRST)) {
+						searchState.sortMode = StarMapSearchSortMode.NAME_ASC // nothing was “added” to the whole sky
+					}
+				}
+				GROUP_VISIBLE -> if (chip.id == NAKED_EYE) {
+					searchState.nakedEyeOnly = !on
+				} else {
+					searchState.typeFilter = if (on) StarMapSearchTypeFilter.SHOW_ALL else StarMapSearchTypeFilter.valueOf(chip.id)
+				}
+			}
+			applyFiltersAndSort(scrollToTop = true)
+		}
+
+		override fun onTokenRemoved(group: ChizuFilterModel.Group, chip: ChizuFilterModel.Chip) {
+			if (group.id == GROUP_SORT) {
+				searchState.sortMode = StarMapSearchSortMode.NAME_ASC
+				applyFiltersAndSort(scrollToTop = true)
+			} else {
+				onChip(group, chip)
+			}
+		}
+	}
+
+	private fun updateFilterHead() {
+		if (!::filterHead.isInitialized) {
+			return
+		}
+		val c = filterHead.context
+		val model = ChizuFilterModel()
+		filterHead.ownField?.hint = getListTitle()
+		if (shouldShowCatalogEntries()) {
+			model.total = getBrowsableCatalogEntries().size
+		} else {
+			// what the list one is in holds, before any filter
+			val scope = preparedEntries.filter {
+				searchState.quickPresetType.matches(it, searchState.quickPresetCatalogWid)
+			}
+			model.total = scope.size
+			addKinds(c, model, scope)
+			addVisibility(c, model)
+			addMyData(c, model, scope)
+		}
+		model.found = getCurrentResultsCount()
+		addSorting(c, model)
+		filterHead.setModel(model)
+	}
+
+	private fun addKinds(c: Context, model: ChizuFilterModel, scope: List<StarMapSearchEntry>) {
+		model.stateLabel = getString(R.string.chizu_fl_g_kind)
+		model.stateIcon = R.drawable.ic_action_telescope
+		model.allIcon = R.drawable.ic_action_telescope
+		val counts = scope.groupingBy { it.category }.eachCount()
+		val kinds = listOf(
+			ExploreKind(StarMapSearchCategoryFilter.SOLAR_SYSTEM, R.string.astro_solar_system, R.drawable.ic_action_planet_outlined, ChizuFilterStyle.ORANGE),
+			ExploreKind(StarMapSearchCategoryFilter.CONSTELLATIONS, R.string.astro_constellations, R.drawable.ic_action_constellations, ChizuFilterStyle.LIGHT_BLUE),
+			ExploreKind(StarMapSearchCategoryFilter.STARS, R.string.astro_stars, R.drawable.ic_action_stars, ChizuFilterStyle.BASE),
+			ExploreKind(StarMapSearchCategoryFilter.NEBULAS, R.string.astro_nebulas, R.drawable.ic_action_nebulas, ChizuFilterStyle.ROSE),
+			ExploreKind(StarMapSearchCategoryFilter.STAR_CLUSTERS, R.string.astro_star_clusters, R.drawable.ic_action_star_clusters, ChizuFilterStyle.GREEN),
+			ExploreKind(StarMapSearchCategoryFilter.DEEP_SKY, R.string.astro_deep_sky, R.drawable.ic_action_galaxy, ChizuFilterStyle.BLUE)
+		)
+		val chosen = searchState.categoryPreset()
+		val present = kinds.filter { (counts[it.category] ?: 0) > 0 || it.category == chosen }
+		if (present.size > 1 || chosen != null) {
+			present.forEach {
+				model.states.add(
+					ChizuFilterModel.State(
+						it.category.name, getString(it.titleRes), it.iconRes,
+						ChizuFilterStyle.color(c, it.colorKey), counts[it.category] ?: 0
+					)
+				)
+			}
+			model.chosenState = chosen?.name
+		}
+	}
+
+	private fun addVisibility(c: Context, model: ChizuFilterModel) {
+		val group = ChizuFilterModel.Group(
+			GROUP_VISIBLE, getString(R.string.chizu_fl_g_visible), R.drawable.ic_action_moon,
+			ChizuFilterStyle.color(c, ChizuFilterStyle.GREEN)
+		)
+		group.add(chip(group, StarMapSearchTypeFilter.VISIBLE_NOW.name, R.string.chizu_fl_visible_now, R.drawable.ic_action_time,
+			searchState.typeFilter == StarMapSearchTypeFilter.VISIBLE_NOW))
+		group.add(chip(group, StarMapSearchTypeFilter.VISIBLE_TONIGHT.name, R.string.chizu_fl_visible_tonight, R.drawable.ic_action_moon,
+			searchState.typeFilter == StarMapSearchTypeFilter.VISIBLE_TONIGHT))
+		group.add(chip(group, NAKED_EYE, R.string.chizu_fl_naked_eye, R.drawable.ic_action_view, searchState.nakedEyeOnly))
+		model.groups.add(group)
+		group.chips.forEach { model.defaultPins.add(ChizuFilterPrefs.pin(GROUP_VISIBLE, it.id)) }
+	}
+
+	private fun addMyData(c: Context, model: ChizuFilterModel, scope: List<StarMapSearchEntry>) {
+		val group = ChizuFilterModel.Group(
+			GROUP_MY_DATA, getString(R.string.chizu_fl_g_my_data), R.drawable.ic_action_bookmark,
+			ChizuFilterStyle.color(c, ChizuFilterStyle.LIGHT_BLUE)
+		)
+		fun add(type: StarMapSearchQuickPresetType, @StringRes titleRes: Int, iconRes: Int) {
+			group.add(chip(group, type.name, titleRes, iconRes, searchState.myData == type)
+				.count(scope.count { type.matches(it, null) }))
+		}
+		add(StarMapSearchQuickPresetType.MY_DATA_FAVORITES, R.string.favorites_item, R.drawable.ic_action_bookmark)
+		add(StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH, R.string.astro_daily_path, R.drawable.ic_action_target_path_on)
+		add(StarMapSearchQuickPresetType.MY_DATA_DIRECTIONS, R.string.astro_directions, R.drawable.ic_action_target_direction_on)
+		model.groups.add(group)
+		model.defaultPins.add(ChizuFilterPrefs.pin(GROUP_MY_DATA, StarMapSearchQuickPresetType.MY_DATA_FAVORITES.name))
+	}
+
+	private fun addSorting(c: Context, model: ChizuFilterModel) {
+		val mode = searchState.sortMode
+		val group = ChizuFilterModel.Group(
+			GROUP_SORT, getString(R.string.chizu_fl_group_sort), R.drawable.ic_action_sort,
+			ChizuFilterStyle.color(c, ChizuFilterStyle.BASE)
+		)
+		group.sort = true
+		group.defaultChip = SORT_NAME
+		group.reversed = mode == StarMapSearchSortMode.NAME_DESC
+		fun add(id: String, @StringRes titleRes: Int, iconRes: Int, on: Boolean, up: Boolean? = null) {
+			val chip = chip(group, id, titleRes, iconRes, on)
+			chip.pinnable = false
+			val name = getString(titleRes)
+			chip.help = getString(if (up != null) R.string.chizu_fl_sort_flip_help else R.string.chizu_fl_sort_help, name)
+			if (on && up != null) {
+				val shown = name + if (up) " ↑" else " ↓"
+				chip.chipLabel = shown
+				chip.tokenLabel = shown
+			}
+			group.add(chip)
+		}
+		add(SORT_NAME, R.string.shared_string_name, R.drawable.ic_action_sort_by_name_ascending,
+			mode == StarMapSearchSortMode.NAME_ASC || mode == StarMapSearchSortMode.NAME_DESC, mode != StarMapSearchSortMode.NAME_DESC)
+		if (!shouldShowCatalogEntries()) {
+			fun add(sort: StarMapSearchSortMode, @StringRes titleRes: Int, iconRes: Int) = add(sort.name, titleRes, iconRes, mode == sort)
+			add(StarMapSearchSortMode.BRIGHTEST_FIRST, R.string.chizu_fl_sort_brightest, R.drawable.ic_action_sort_brightest)
+			add(StarMapSearchSortMode.FAINTEST_FIRST, R.string.chizu_fl_sort_faintest, R.drawable.ic_action_sort_faintest)
+			add(StarMapSearchSortMode.RISES_SOONEST, R.string.chizu_fl_sort_rises, R.drawable.ic_action_sort_rises)
+			add(StarMapSearchSortMode.SETS_SOONEST, R.string.chizu_fl_sort_sets, R.drawable.ic_action_sort_sets)
+			if (isMyDataMode()) {
+				add(SORT_ADDED, R.string.chizu_fl_sort_date, R.drawable.ic_action_sort_date_31,
+					mode == StarMapSearchSortMode.NEWEST_FIRST || mode == StarMapSearchSortMode.OLDEST_FIRST,
+					mode == StarMapSearchSortMode.OLDEST_FIRST)
+			}
+		}
+		model.groups.add(group)
+	}
+
+	private fun chip(group: ChizuFilterModel.Group, id: String, @StringRes titleRes: Int, iconRes: Int, on: Boolean): ChizuFilterModel.Chip {
+		return ChizuFilterModel.Chip(id, getString(titleRes), iconRes, group.color).on(on)
+	}
+
+	/** Which list this is, in the empty field: the whole sky, the catalogues, or one catalogue by name. */
+	private fun getListTitle(): String {
+		return when (searchState.quickPresetType) {
+			StarMapSearchQuickPresetType.CATALOGS -> getString(R.string.astro_catalogs)
+			StarMapSearchQuickPresetType.CATALOG_WID ->
+				preparedCatalogEntries.firstOrNull { it.catalog.wid == searchState.quickPresetCatalogWid }?.displayName
+					?: getString(R.string.chizu_fl_hint_stars)
+			else -> getString(R.string.chizu_fl_hint_stars)
+		}
+	}
+
+	private fun openFullSearch(quickPresetType: StarMapSearchQuickPresetType, catalogWid: String?, query: String = "") {
+		searchState.prepareForExploreEntry(quickPresetType, catalogWid)
+		searchState.query = query
+		applyMode(ScreenMode.FULL_SEARCH, requestKeyboard = quickPresetType == StarMapSearchQuickPresetType.NONE && query.isEmpty())
+		applyFiltersAndSort(scrollToTop = true)
+	}
+
+	private fun applyMode(mode: ScreenMode, requestKeyboard: Boolean) {
+		currentMode = mode
+		val fullSearch = mode == ScreenMode.FULL_SEARCH
+		exploreContainer.isVisible = !fullSearch
+		fullSearchContainer.isVisible = fullSearch
+		filterHead.setQueryText(searchState.query)
+		filterHead.ownField?.let { field ->
+			if (fullSearch && requestKeyboard) {
+				field.requestFocus()
+				AndroidUtils.softKeyboardDelayed(requireActivity(), field)
+			} else {
+				field.clearFocus()
+				AndroidUtils.hideSoftKeyboard(requireActivity(), field)
+			}
+		}
+		updateInfoCard()
+		updateEmptyStateContent()
+		updateEmptyStateVisibility()
+	}
+
+	private fun handleBackPressedInternal(): Boolean {
+		if (!::fullSearchContainer.isInitialized || currentMode != ScreenMode.FULL_SEARCH) {
+			return false
+		}
+		handleBrowseBackNavigation()
+		return true
+	}
+
+	private fun shouldShowInfoHeader(): Boolean {
+		return currentMode == ScreenMode.FULL_SEARCH &&
+			!shouldShowCatalogEntries() &&
+			searchState.query.isBlank() &&
+			searchState.categoryPreset() != null
+	}
+
+	/** Whether “my data” itself holds nothing, not only what the other filters leave of it. */
+	private fun isMyDataEmpty(): Boolean {
+		val type = searchState.myData ?: return false
+		return preparedEntries.none { type.matches(it, null) }
+	}
+
+	private fun updateEmptyStateContent() {
+		if (!::emptyStateTitle.isInitialized || !::emptyStateDescription.isInitialized || !::emptyStateResetButton.isInitialized) {
+			return
+		}
+		if (isMyDataEmpty()) {
+			val (iconRes, titleRes, descriptionRes) = when (searchState.myData) {
+				StarMapSearchQuickPresetType.MY_DATA_DIRECTIONS -> Triple(
+					R.drawable.ic_action_bookmark,
+					R.string.astro_my_data_no_directions_title,
+					R.string.astro_my_data_no_directions_description
+				)
+				StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH -> Triple(
+					R.drawable.ic_action_target_path_off,
+					R.string.astro_my_data_no_daily_paths_title,
+					R.string.astro_my_data_no_daily_paths_description
+				)
+				else -> Triple(
+					R.drawable.ic_action_bookmark,
+					R.string.astro_my_data_no_favorites_title,
+					R.string.astro_my_data_no_favorites_description
+				)
+			}
+			emptyStateIcon.setImageDrawable(app.uiUtilities.getIcon(iconRes, ColorUtilities.getDefaultIconColorId(nightMode)))
+			emptyStateTitle.setText(titleRes)
+			emptyStateDescription.setText(descriptionRes)
+			emptyStateResetButton.setTitleId(R.string.astro_go_to_map)
+		} else {
+			emptyStateIcon.setImageDrawable(app.uiUtilities.getIcon(R.drawable.ic_action_ufo, ColorUtilities.getDefaultIconColorId(nightMode)))
+			emptyStateTitle.setText(R.string.nothing_found)
+			emptyStateDescription.setText(R.string.astro_search_empty_description)
+			emptyStateResetButton.setTitleId(R.string.shared_string_reset)
+		}
+	}
+
+	private fun handleEmptyStateAction() {
+		if (isMyDataEmpty()) {
+			dismiss()
+			return
+		}
+		searchState.clearFilters()
+		searchState.query = ""
+		filterHead.setQueryText("")
+		applyFiltersAndSort(scrollToTop = true)
 	}
 
 	private fun bindExploreSearchBarListeners() {
@@ -786,191 +914,14 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		container.addView(row)
 	}
 
-	private fun openFullSearch(quickPresetType: StarMapSearchQuickPresetType, catalogWid: String?) {
-		searchState.prepareForExploreEntry(quickPresetType, catalogWid)
-		currentFullSearchMode = if (searchState.shouldOpenInBrowseMode()) {
-			FullSearchMode.BROWSE
-		} else {
-			FullSearchMode.INPUT
-		}
-		applyMode(ScreenMode.FULL_SEARCH, requestKeyboard = currentFullSearchMode == FullSearchMode.INPUT)
-		applyFiltersAndSort(scrollToTop = true)
-	}
-
-	private fun applyMode(mode: ScreenMode, requestKeyboard: Boolean) {
-		updateBrowseToolbarAppearance()
-		updateBrowseHeaderLayout()
-		if (mode == ScreenMode.EXPLORE) {
-			showExploreMode()
-		} else if (currentFullSearchMode == FullSearchMode.BROWSE) {
-			showBrowseMode()
-		} else {
-			val presentation = if (searchState.hasBrowseContext()) {
-				InputPresentation.STANDALONE
-			} else {
-				InputPresentation.EXPLORE_BAR
-			}
-			showInputMode(presentation, requestKeyboard)
-		}
-		updateMyDataTabs()
-		updateSortControls()
-		updateFilterControls()
-		updateEmptyStateContent()
-		updateEmptyStateVisibility()
-	}
-
-	private fun renderBrowseHeader() {
-		val title = getBrowseTitle()
-		if (isMyDataMode()) {
-			fullSearchBrowseHeader.title = ""
-			fullSearchBrowseToolbar.title = title
-		} else {
-			fullSearchBrowseToolbar.title = ""
-			fullSearchBrowseHeader.title = title
-		}
-	}
-
-	private fun updateBrowseHeaderLayout() {
-		if (!::fullSearchBrowseHeader.isInitialized || !::fullSearchBrowseToolbar.isInitialized) {
-			return
-		}
-		val isCompactHeader = isMyDataMode()
-		fullSearchBrowseHeader.isTitleEnabled = !isCompactHeader
-		val targetHeight = if (isCompactHeader) {
-			resources.getDimensionPixelSize(R.dimen.toolbar_height)
-		} else {
-			defaultBrowseHeaderHeight
-		}
-		val layoutParams = fullSearchBrowseHeader.layoutParams
-		if (layoutParams.height != targetHeight) {
-			layoutParams.height = targetHeight
-			fullSearchBrowseHeader.layoutParams = layoutParams
-		}
-		if (!isCompactHeader) {
-			fullSearchBrowseToolbar.title = ""
-		}
-	}
-
-	private fun isMyDataMode(): Boolean = searchState.quickPresetType.isMyData
-
-	private fun getSelectedMyDataTabIndex(): Int? = searchState.quickPresetType.myDataTabIndex
-
-	private fun updateMyDataTabs() {
-		if (!::myDataTabs.isInitialized) {
-			return
-		}
-		val visible = currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.BROWSE && isMyDataMode()
-		myDataTabs.isVisible = visible
-		if (!visible) {
-			return
-		}
-		val selectedIndex = getSelectedMyDataTabIndex() ?: return
-		if (myDataTabs.selectedTabPosition != selectedIndex) {
-			myDataTabs.getTabAt(selectedIndex)?.select()
-		}
-	}
-
-	private fun showExploreMode() {
-		currentMode = ScreenMode.EXPLORE
-		currentFullSearchMode = FullSearchMode.INPUT
-		dismissPopups()
-		getActiveSearchView()?.let { searchView ->
-			pendingSearchHideTarget = HideTarget.EXPLORE
-			searchView.hide()
-			return
-		}
-		attachSearchResultsPanel(fullSearchResultsHost)
-		fullSearchAnchorBar.isVisible = false
-		fullSearchBrowseHeader.isVisible = true
-		exploreSearchBar.setText("")
-		exploreContainer.isVisible = true
-		fullSearchContainer.isVisible = false
-		AndroidUtils.hideSoftKeyboard(requireActivity(), getActiveSearchEditText())
-	}
-
-	private fun showBrowseMode() {
-		currentMode = ScreenMode.FULL_SEARCH
-		currentFullSearchMode = FullSearchMode.BROWSE
-		dismissPopups()
-		getActiveSearchView()?.let { searchView ->
-			pendingSearchHideTarget = HideTarget.BROWSE
-			searchView.hide()
-			return
-		}
-		attachSearchResultsPanel(fullSearchResultsHost)
-		fullSearchAnchorBar.isVisible = false
-		renderBrowseHeader()
-		updateInfoCard()
-		fullSearchBrowseHeader.isVisible = true
-		exploreContainer.isVisible = false
-		fullSearchContainer.isVisible = true
-		fullSearchAppBar.setExpanded(true, false)
-		AndroidUtils.hideSoftKeyboard(requireActivity(), getActiveSearchEditText())
-	}
-
-	private fun switchToInputMode() {
-		showInputMode(InputPresentation.STANDALONE, requestKeyboard = true)
-	}
-
-	private fun showInputMode(presentation: InputPresentation, requestKeyboard: Boolean) {
-		currentMode = ScreenMode.FULL_SEARCH
-		currentFullSearchMode = FullSearchMode.INPUT
-		currentInputPresentation = presentation
-		pendingSearchHideTarget = null
-		dismissPopups()
-		attachSearchResultsPanel(getSearchResultsHost(presentation))
-		configureSearchView(presentation, requestKeyboard)
-		syncSearchQuery()
-		updateInfoCard()
-		if (presentation == InputPresentation.EXPLORE_BAR) {
-			fullSearchInputView.setVisible(false)
-			fullSearchAnchorBar.isVisible = false
-		} else {
-			exploreSearchInputView.setVisible(false)
-			fullSearchAnchorBar.isVisible = true
-		}
-		fullSearchBrowseHeader.isVisible = presentation == InputPresentation.STANDALONE
-		exploreContainer.isVisible = presentation == InputPresentation.EXPLORE_BAR
-		fullSearchContainer.isVisible = presentation == InputPresentation.STANDALONE
-		val searchView = getSearchView(presentation)
-		if (!searchView.isShowing) {
-			searchView.show()
-		} else {
-			handleSearchViewShown(presentation)
-		}
-	}
-
-	private fun handleBackPressedInternal(): Boolean {
-		if (!::fullSearchContainer.isInitialized) {
-			return false
-		}
-		if (sortPopup?.isShowing == true) {
-			dismissSortPopup()
-			return true
-		}
-		if (filterPopup?.isShowing == true) {
-			dismissFilterPopup()
-			return true
-		}
-		return if (currentMode == ScreenMode.FULL_SEARCH) {
-			if (currentFullSearchMode == FullSearchMode.INPUT) {
-				pendingSearchHideTarget = if (searchState.hasBrowseContext()) HideTarget.BROWSE else HideTarget.EXPLORE
-				getSearchView(currentInputPresentation).hide()
-			} else {
-				handleBrowseBackNavigation()
-			}
-			true
-		} else {
-			false
-		}
-	}
+	private fun isMyDataMode(): Boolean = searchState.myData != null
 
 	private fun handleBrowseBackNavigation() {
 		if (!restoreCatalogsListIfNeeded()) {
 			if (dismissOnBrowseBack) {
 				dismiss()
 			} else {
-				showExploreMode()
+				applyMode(ScreenMode.EXPLORE, requestKeyboard = false)
 			}
 		}
 	}
@@ -980,133 +931,17 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		if (searchState.quickPresetType != StarMapSearchQuickPresetType.CATALOG_WID) {
 			return false
 		}
-		searchState.quickPresetType = StarMapSearchQuickPresetType.CATALOGS
-		searchState.quickPresetCatalogWid = null
+		searchState.prepareForExploreEntry(StarMapSearchQuickPresetType.CATALOGS, null)
 		searchState.query = backState.query
 		searchState.sortMode = backState.sortMode
-		searchState.typeFilter = StarMapSearchTypeFilter.SHOW_ALL
-		searchState.nakedEyeOnly = false
-		searchState.selectedCategories.clear()
-		searchState.selectedCategories.add(StarMapSearchCategoryFilter.ALL)
-		currentFullSearchMode = FullSearchMode.BROWSE
 		clearCatalogsBackState()
 		applyMode(ScreenMode.FULL_SEARCH, requestKeyboard = false)
-		syncSearchQuery()
 		applyFiltersAndSort(scrollToTop = true)
 		return true
 	}
 
 	private fun clearCatalogsBackState() {
 		catalogsBackState = null
-	}
-
-	private fun configureSearchView(presentation: InputPresentation, requestKeyboard: Boolean) {
-		val searchView = getSearchView(presentation)
-		searchView.setupWithSearchBar(
-			if (presentation == InputPresentation.EXPLORE_BAR) exploreSearchBar else fullSearchAnchorBar
-		)
-		searchView.elevation = 0f
-		searchView.translationZ = 0f
-		searchView.setMenuItemsAnimated(false)
-		searchView.findViewById<View>(MaterialR.id.open_search_view_divider)?.isVisible = false
-		searchView.toolbar.elevation = 0f
-		searchView.toolbar.translationZ = 0f
-		searchView.toolbar.menu.clear()
-		val iconColor = ColorUtilities.getDefaultIconColor(requireContext(), nightMode)
-		searchView.toolbar.navigationIcon?.mutate()?.setTint(iconColor)
-		if (presentation == InputPresentation.EXPLORE_BAR) {
-			exploreSearchBar.setText(searchState.query)
-			bindExploreSearchBarListeners()
-		} else {
-			fullSearchAnchorBar.setText(searchState.query)
-		}
-		searchView.setAutoShowKeyboard(requestKeyboard)
-		searchView.updateSoftInputMode()
-	}
-
-	private fun handleSearchViewShown(presentation: InputPresentation) {
-		attachSearchResultsPanel(getSearchResultsHost(presentation))
-		if (presentation == InputPresentation.EXPLORE_BAR) {
-			exploreContainer.isVisible = false
-			fullSearchAnchorBar.isVisible = false
-			fullSearchContainer.isVisible = false
-		} else {
-			fullSearchAnchorBar.isVisible = true
-			fullSearchContainer.isVisible = true
-		}
-		val editText = getSearchEditText(presentation)
-		if (pendingSearchQueryRestore) {
-			editText.post {
-				if (view != null && currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.INPUT) {
-					syncSearchQuery()
-				}
-				pendingSearchQueryRestore = false
-			}
-		} else if ((editText.text?.length ?: 0) > 0) {
-			editText.setSelection(editText.length())
-		}
-	}
-
-	private fun handleSearchViewHidden(presentation: InputPresentation) {
-		if (presentation != currentInputPresentation) {
-			return
-		}
-		val hideTarget = pendingSearchHideTarget ?: if (searchState.hasBrowseContext()) HideTarget.BROWSE else HideTarget.EXPLORE
-		attachSearchResultsPanel(fullSearchResultsHost)
-		AndroidUtils.hideSoftKeyboard(requireActivity(), getSearchEditText(presentation))
-		when (hideTarget) {
-			HideTarget.BROWSE -> {
-				val clearQuery = searchState.query.isNotEmpty()
-				if (clearQuery) {
-					searchState.query = ""
-					syncSearchQuery()
-				}
-				currentMode = ScreenMode.FULL_SEARCH
-				currentFullSearchMode = FullSearchMode.BROWSE
-				fullSearchAnchorBar.isVisible = false
-				renderBrowseHeader()
-				updateInfoCard()
-				fullSearchBrowseHeader.isVisible = true
-				exploreContainer.isVisible = false
-				fullSearchContainer.isVisible = true
-				fullSearchAppBar.setExpanded(true, false)
-				if (clearQuery) {
-					applyFiltersAndSort(scrollToTop = false)
-				}
-			}
-			HideTarget.EXPLORE -> {
-				currentMode = ScreenMode.EXPLORE
-				currentFullSearchMode = FullSearchMode.INPUT
-				fullSearchAnchorBar.isVisible = false
-				fullSearchBrowseHeader.isVisible = true
-				exploreSearchBar.setText("")
-				exploreContainer.isVisible = true
-				fullSearchContainer.isVisible = false
-			}
-		}
-		pendingSearchHideTarget = null
-		updateSortControls()
-		updateFilterControls()
-		updateEmptyStateVisibility()
-	}
-
-	private fun syncSearchQuery() {
-		suppressQueryDispatch = true
-		exploreSearchBar.setText(searchState.query)
-		if (exploreSearchEditText.text.toString() != searchState.query) {
-			exploreSearchEditText.setText(searchState.query)
-		}
-		if (fullSearchEditText.text.toString() != searchState.query) {
-			fullSearchEditText.setText(searchState.query)
-		}
-		fullSearchAnchorBar.setText(searchState.query)
-		exploreSearchInputView.setText(searchState.query)
-		fullSearchInputView.setText(searchState.query)
-		val editText = getSearchEditText(currentInputPresentation)
-		if ((editText.text?.length ?: 0) > 0) {
-			editText.setSelection(editText.length())
-		}
-		suppressQueryDispatch = false
 	}
 
 	private fun refreshPreparedEntries() {
@@ -1135,34 +970,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 			if (shouldShowCatalogEntries()) {
 				applyFiltersAndSort(scrollToTop = false)
 			}
-		}
-	}
-
-	private fun shouldShowInfoHeader(): Boolean {
-		return currentMode == ScreenMode.FULL_SEARCH &&
-			currentFullSearchMode == FullSearchMode.BROWSE &&
-			!shouldShowCatalogEntries() &&
-			searchState.categoryPreset() != null
-	}
-
-	private fun getBrowseTitle(): String {
-		return when (searchState.quickPresetType) {
-			StarMapSearchQuickPresetType.WATCH_NOW -> getString(R.string.astro_explore_watch_now)
-			StarMapSearchQuickPresetType.CATALOGS -> getString(R.string.astro_catalogs)
-			StarMapSearchQuickPresetType.CATEGORY_SOLAR_SYSTEM -> getString(R.string.astro_solar_system)
-			StarMapSearchQuickPresetType.CATEGORY_CONSTELLATIONS -> getString(R.string.astro_constellations)
-			StarMapSearchQuickPresetType.CATEGORY_STARS -> getString(R.string.astro_stars)
-			StarMapSearchQuickPresetType.CATEGORY_NEBULAS -> getString(R.string.astro_nebulas)
-			StarMapSearchQuickPresetType.CATEGORY_STAR_CLUSTERS -> getString(R.string.astro_star_clusters)
-			StarMapSearchQuickPresetType.CATEGORY_DEEP_SKY -> getString(R.string.astro_deep_sky)
-			StarMapSearchQuickPresetType.MY_DATA_FAVORITES,
-			StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH,
-			StarMapSearchQuickPresetType.MY_DATA_DIRECTIONS -> getString(R.string.astro_explore_my_data)
-			StarMapSearchQuickPresetType.CATALOG_WID -> {
-				val catalog = dataProvider.getCatalogs(requireContext()).firstOrNull { it.wid == searchState.quickPresetCatalogWid }
-				catalog?.name ?: getString(R.string.shared_string_search)
-			}
-			StarMapSearchQuickPresetType.NONE -> getString(R.string.shared_string_search)
 		}
 	}
 
@@ -1203,15 +1010,14 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 			return
 		}
 		filterAndSortJob?.cancel()
-		normalizeTypeFilterForCurrentPreset()
 		val requestId = ++filterAndSortRequestId
 		val stateSnapshot = searchState.snapshot()
 		val isCatalogsMode = shouldShowCatalogEntries()
 		val preparedEntriesSnapshot = preparedEntries.toList()
 		val preparedCatalogEntriesSnapshot = preparedCatalogEntries.toList()
 		updateResultsAdapter()
-		updateSortControls()
-		updateFilterControls()
+		updateInfoCard()
+		updateFilterHead()
 		updateEmptyStateContent()
 		updateSortProgressVisibility(true)
 		if (::emptyStateContainer.isInitialized) {
@@ -1230,7 +1036,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 					visibleCatalogEntries.addAll(filteredCatalogs)
 					catalogsAdapter.notifyDataSetChanged()
 				} else {
-					val insertionOrderById = getMyDataInsertionOrderMap(stateSnapshot.quickPresetType)
+					val insertionOrderById = getMyDataInsertionOrderMap(stateSnapshot.myData)
 					val filteredEntries = withContext(Dispatchers.Default) {
 						stateSnapshot.filterAndSort(
 							preparedEntries = preparedEntriesSnapshot.map { it.copy() },
@@ -1250,9 +1056,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 				if (scrollToTop && ::searchRecycler.isInitialized && getCurrentResultsCount() > 0) {
 					searchRecycler.scrollToPosition(0)
 				}
-				if (scrollToTop && currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.BROWSE) {
-					fullSearchAppBar.setExpanded(true, false)
-				}
+				updateFilterHead()
 				updateEmptyStateVisibility()
 			} finally {
 				if (requestId == filterAndSortRequestId && view != null) {
@@ -1290,78 +1094,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		}
 	}
 
-	private fun updateSortControls() {
-		if (!::sortText.isInitialized || !::sortIcon.isInitialized) return
-		val (iconRes, textRes) = when (searchState.sortMode) {
-			StarMapSearchSortMode.NEWEST_FIRST -> R.drawable.ic_action_sort_date_1 to R.string.astro_sort_newest_first
-			StarMapSearchSortMode.OLDEST_FIRST -> R.drawable.ic_action_sort_date_31 to R.string.astro_sort_oldest_first
-			StarMapSearchSortMode.NAME_ASC -> R.drawable.ic_action_sort_by_name_ascending to R.string.sort_name_ascending
-			StarMapSearchSortMode.NAME_DESC -> R.drawable.ic_action_sort_by_name_descending to R.string.sort_name_descending
-			StarMapSearchSortMode.BRIGHTEST_FIRST -> R.drawable.ic_action_sort_brightest to R.string.astro_sort_brightest_first
-			StarMapSearchSortMode.FAINTEST_FIRST -> R.drawable.ic_action_sort_faintest to R.string.astro_sort_faintest_first
-			StarMapSearchSortMode.RISES_SOONEST -> R.drawable.ic_action_sort_rises to R.string.astro_sort_rises_soonest
-			StarMapSearchSortMode.SETS_SOONEST -> R.drawable.ic_action_sort_sets to R.string.astro_sort_sets_soonest
-		}
-		sortText.setText(textRes)
-		sortIcon.setImageDrawable(app.uiUtilities.getIcon(iconRes, ColorUtilities.getActiveIconColorId(nightMode)))
-	}
-
-	private fun updateFilterControls() {
-		if (!::filterText.isInitialized || !::filterButton.isInitialized) return
-		filterButton.isVisible = !shouldShowCatalogEntries()
-		filterText.text = getString(R.string.filter_tracks_count, searchState.calculateFilterCount())
-	}
-
-	private fun shouldHideShowAllTypeFilter(): Boolean {
-		return searchState.quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW
-	}
-
-	private fun normalizeTypeFilterForCurrentPreset() {
-		if (shouldHideShowAllTypeFilter() && searchState.typeFilter == StarMapSearchTypeFilter.SHOW_ALL) {
-			searchState.typeFilter = StarMapSearchTypeFilter.VISIBLE_TONIGHT
-		}
-	}
-
-	private fun shouldShowWatchNowClearFiltersAction(): Boolean {
-		return searchState.quickPresetType == StarMapSearchQuickPresetType.WATCH_NOW && searchState.query.isBlank()
-	}
-
-	private fun updateEmptyStateContent() {
-		if (!::emptyStateTitle.isInitialized || !::emptyStateDescription.isInitialized || !::emptyStateResetButton.isInitialized) {
-			return
-		}
-		if (isMyDataMode()) {
-			val (iconRes, titleRes, descriptionRes) = when (searchState.quickPresetType) {
-				StarMapSearchQuickPresetType.MY_DATA_DIRECTIONS -> Triple(
-					R.drawable.ic_action_bookmark,
-					R.string.astro_my_data_no_directions_title,
-					R.string.astro_my_data_no_directions_description
-				)
-				StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH -> Triple(
-					R.drawable.ic_action_target_path_off,
-					R.string.astro_my_data_no_daily_paths_title,
-					R.string.astro_my_data_no_daily_paths_description
-				)
-				else -> Triple(
-					R.drawable.ic_action_bookmark,
-					R.string.astro_my_data_no_favorites_title,
-					R.string.astro_my_data_no_favorites_description
-				)
-			}
-			emptyStateIcon.setImageDrawable(app.uiUtilities.getIcon(iconRes, ColorUtilities.getDefaultIconColorId(nightMode)))
-			emptyStateTitle.setText(titleRes)
-			emptyStateDescription.setText(descriptionRes)
-			emptyStateResetButton.setTitleId(R.string.astro_go_to_map)
-		} else {
-			emptyStateIcon.setImageDrawable(app.uiUtilities.getIcon(R.drawable.ic_action_ufo, ColorUtilities.getDefaultIconColorId(nightMode)))
-			emptyStateTitle.setText(R.string.nothing_found)
-			emptyStateDescription.setText(R.string.astro_search_empty_description)
-			emptyStateResetButton.setTitleId(
-				if (shouldShowWatchNowClearFiltersAction()) R.string.shared_string_clear_filters else R.string.shared_string_reset
-			)
-		}
-	}
-
 	private fun applyEmptyStateButtonStyle() {
 		val context = emptyStateResetButton.context
 		AndroidUtils.setBackground(
@@ -1389,50 +1121,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 	private fun updateEmptyStateVisibility() {
 		if (!::emptyStateContainer.isInitialized) return
 		emptyStateContainer.isVisible = currentMode == ScreenMode.FULL_SEARCH && getCurrentResultsCount() == 0
-	}
-
-	private fun handleEmptyStateAction() {
-		if (isMyDataMode()) {
-			dismiss()
-		} else if (shouldShowWatchNowClearFiltersAction()) {
-			resetWatchNowFilters()
-		} else {
-			resetAllSearchParams()
-		}
-	}
-
-	private fun resetWatchNowFilters() {
-		searchState.typeFilter = StarMapSearchTypeFilter.VISIBLE_TONIGHT
-		searchState.nakedEyeOnly = false
-		searchState.selectedCategories.clear()
-		searchState.selectedCategories.add(StarMapSearchCategoryFilter.ALL)
-		applyFiltersAndSort(scrollToTop = true)
-	}
-
-	private fun resetAllSearchParams() {
-		if (shouldShowCatalogEntries()) {
-			searchState.query = ""
-			searchState.sortMode = StarMapSearchSortMode.NAME_ASC
-			currentFullSearchMode = if (currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.BROWSE) {
-				FullSearchMode.BROWSE
-			} else {
-				FullSearchMode.INPUT
-			}
-			syncSearchQuery()
-			if (currentMode == ScreenMode.FULL_SEARCH && currentFullSearchMode == FullSearchMode.INPUT) {
-				showInputMode(InputPresentation.STANDALONE, requestKeyboard = false)
-			} else if (currentMode == ScreenMode.FULL_SEARCH) {
-				showBrowseMode()
-			}
-		} else {
-			searchState.reset()
-			currentFullSearchMode = FullSearchMode.INPUT
-			syncSearchQuery()
-			if (currentMode == ScreenMode.FULL_SEARCH) {
-				showInputMode(InputPresentation.STANDALONE, requestKeyboard = false)
-			}
-		}
-		applyFiltersAndSort(scrollToTop = true)
 	}
 
 	private fun addRecentChip(entry: StarMapSearchEntry) {
@@ -1493,11 +1181,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 				if (selectedEntry != null) {
 					onSearchEntrySelected(selectedEntry)
 				} else {
-					searchState.selectQuickPreset(StarMapSearchQuickPresetType.NONE, null)
-					currentFullSearchMode = FullSearchMode.INPUT
-					searchState.query = recentChip.label
-					showInputMode(InputPresentation.EXPLORE_BAR, requestKeyboard = true)
-					applyFiltersAndSort(scrollToTop = true)
+					openFullSearch(StarMapSearchQuickPresetType.NONE, null, recentChip.label)
 				}
 			}
 			val lp = LinearLayout.LayoutParams(
@@ -1526,119 +1210,7 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 		openFullSearch(StarMapSearchQuickPresetType.CATALOG_WID, entry.catalog.wid)
 	}
 
-	private fun showSortPopup(anchor: View) {
-		dismissSortPopup()
-		val activeColor = ColorUtilities.getActiveColor(app, nightMode)
-		val secondaryTextColor = ColorUtilities.getSecondaryTextColor(requireContext(), nightMode)
-		val items = if (shouldShowCatalogEntries()) {
-			listOf(
-				createPopupHeaderItem(getString(R.string.sort_by), secondaryTextColor),
-				createRadioPopupItem(
-					getString(R.string.sort_name_ascending),
-					searchState.sortMode == StarMapSearchSortMode.NAME_ASC,
-					activeColor
-				) {
-					searchState.sortMode = StarMapSearchSortMode.NAME_ASC
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(
-					getString(R.string.sort_name_descending),
-					searchState.sortMode == StarMapSearchSortMode.NAME_DESC,
-					activeColor
-				) {
-					searchState.sortMode = StarMapSearchSortMode.NAME_DESC
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				}
-			)
-		} else {
-			val items = mutableListOf(
-				createPopupHeaderItem(getString(R.string.sort_by), secondaryTextColor),
-				createRadioPopupItem(
-					getString(R.string.sort_name_ascending),
-					searchState.sortMode == StarMapSearchSortMode.NAME_ASC,
-					activeColor
-				) {
-					searchState.sortMode = StarMapSearchSortMode.NAME_ASC
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(getString(R.string.sort_name_descending), searchState.sortMode == StarMapSearchSortMode.NAME_DESC, activeColor) {
-					searchState.sortMode = StarMapSearchSortMode.NAME_DESC
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(
-					getString(R.string.astro_sort_brightest_first),
-					searchState.sortMode == StarMapSearchSortMode.BRIGHTEST_FIRST,
-					activeColor,
-					showTopDivider = true
-				) {
-					searchState.sortMode = StarMapSearchSortMode.BRIGHTEST_FIRST
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(
-					getString(R.string.astro_sort_faintest_first),
-					searchState.sortMode == StarMapSearchSortMode.FAINTEST_FIRST,
-					activeColor
-				) {
-					searchState.sortMode = StarMapSearchSortMode.FAINTEST_FIRST
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(
-					getString(R.string.astro_sort_rises_soonest),
-					searchState.sortMode == StarMapSearchSortMode.RISES_SOONEST,
-					activeColor,
-					showTopDivider = true
-				) {
-					searchState.sortMode = StarMapSearchSortMode.RISES_SOONEST
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createRadioPopupItem(
-					getString(R.string.astro_sort_sets_soonest),
-					searchState.sortMode == StarMapSearchSortMode.SETS_SOONEST,
-					activeColor
-				) {
-					searchState.sortMode = StarMapSearchSortMode.SETS_SOONEST
-					updateSortControls()
-					applyFiltersAndSort(scrollToTop = true)
-				}
-			)
-			if (isMyDataMode()) {
-				items.add(
-					createRadioPopupItem(
-						getString(R.string.astro_sort_newest_first),
-						searchState.sortMode == StarMapSearchSortMode.NEWEST_FIRST,
-						activeColor,
-						showTopDivider = true
-					) {
-						searchState.sortMode = StarMapSearchSortMode.NEWEST_FIRST
-						updateSortControls()
-						applyFiltersAndSort(scrollToTop = true)
-					}
-				)
-				items.add(
-					createRadioPopupItem(
-						getString(R.string.astro_sort_oldest_first),
-						searchState.sortMode == StarMapSearchSortMode.OLDEST_FIRST,
-						activeColor
-					) {
-						searchState.sortMode = StarMapSearchSortMode.OLDEST_FIRST
-						updateSortControls()
-						applyFiltersAndSort(scrollToTop = true)
-					}
-				)
-			}
-			items
-		}
-		sortPopup = PopUpMenu.showAndGet(createPopupDisplayData(anchor, items))
-	}
-
-	private fun getMyDataInsertionOrderMap(quickPresetType: StarMapSearchQuickPresetType): Map<String, Int> {
+	private fun getMyDataInsertionOrderMap(quickPresetType: StarMapSearchQuickPresetType?): Map<String, Int> {
 		val ids = when (quickPresetType) {
 			StarMapSearchQuickPresetType.MY_DATA_FAVORITES -> astroSettings.getStarMapConfig().favorites.map { it.id }
 			StarMapSearchQuickPresetType.MY_DATA_DAILY_PATH -> astroSettings.getStarMapConfig().celestialPaths.map { it.id }
@@ -1646,189 +1218,6 @@ class StarMapSearchDialogFragment : BaseFullScreenDialogFragment() {
 			else -> emptyList()
 		}
 		return ids.withIndex().associate { indexedValue -> indexedValue.value to indexedValue.index }
-	}
-
-	private fun showFilterPopup(anchor: View) {
-		if (shouldShowCatalogEntries()) {
-			return
-		}
-		normalizeTypeFilterForCurrentPreset()
-		dismissFilterPopup()
-		val activeColor = ColorUtilities.getActiveColor(app, nightMode)
-		val secondaryTextColor = ColorUtilities.getSecondaryTextColor(requireContext(), nightMode)
-		val items = mutableListOf<PopUpMenuItem>()
-		items += createPopupHeaderItem(getString(R.string.shared_string_type), secondaryTextColor)
-		if (!shouldHideShowAllTypeFilter()) {
-			items += createRadioPopupItem(
-				getString(R.string.astro_filter_show_all),
-				searchState.typeFilter == StarMapSearchTypeFilter.SHOW_ALL,
-				activeColor
-			) {
-				searchState.typeFilter = StarMapSearchTypeFilter.SHOW_ALL
-				applyFiltersAndSort(scrollToTop = true)
-			}
-		}
-		items += listOf(
-			createRadioPopupItem(
-				getString(R.string.astro_filter_visible_now),
-				searchState.typeFilter == StarMapSearchTypeFilter.VISIBLE_NOW,
-				activeColor
-			) {
-				searchState.typeFilter = StarMapSearchTypeFilter.VISIBLE_NOW
-				applyFiltersAndSort(scrollToTop = true)
-			},
-			createRadioPopupItem(
-				getString(R.string.astro_filter_visible_tonight),
-				searchState.typeFilter == StarMapSearchTypeFilter.VISIBLE_TONIGHT,
-				activeColor
-			) {
-				searchState.typeFilter = StarMapSearchTypeFilter.VISIBLE_TONIGHT
-				applyFiltersAndSort(scrollToTop = true)
-			},
-			createCheckPopupItem(getString(R.string.astro_filter_naked_eye), searchState.nakedEyeOnly, activeColor, showTopDivider = true) {
-				searchState.nakedEyeOnly = !searchState.nakedEyeOnly
-				applyFiltersAndSort(scrollToTop = true)
-			}
-		)
-		if (!searchState.isCategoryPreset()) {
-			items += listOf(
-				createPopupHeaderItem(getString(R.string.favourites_edit_dialog_category), secondaryTextColor, showTopDivider = true),
-				createCheckPopupItem(
-					getString(R.string.shared_string_all),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.ALL),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.ALL)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_solar_system),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.SOLAR_SYSTEM),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.SOLAR_SYSTEM)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_constellations),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.CONSTELLATIONS),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.CONSTELLATIONS)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_stars),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.STARS),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.STARS)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_nebulas),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.NEBULAS),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.NEBULAS)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_star_clusters),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.STAR_CLUSTERS),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.STAR_CLUSTERS)
-					applyFiltersAndSort(scrollToTop = true)
-				},
-				createCheckPopupItem(
-					getString(R.string.astro_deep_sky),
-					searchState.selectedCategories.contains(StarMapSearchCategoryFilter.DEEP_SKY),
-					activeColor
-				) {
-					searchState.toggleCategoryFilter(StarMapSearchCategoryFilter.DEEP_SKY)
-					applyFiltersAndSort(scrollToTop = true)
-				}
-			)
-		}
-		filterPopup = PopUpMenu.showAndGet(createPopupDisplayData(anchor, items))
-	}
-
-	private fun createPopupDisplayData(
-		anchor: View,
-		items: List<PopUpMenuItem>
-	): PopUpMenuDisplayData {
-		return PopUpMenuDisplayData().apply {
-			anchorView = anchor
-			nightMode = this@StarMapSearchDialogFragment.nightMode
-			widthMode = PopUpMenuWidthMode.STANDARD
-			menuItems = items
-		}
-	}
-
-	private fun createPopupHeaderItem(
-		title: CharSequence,
-		titleColor: Int,
-		showTopDivider: Boolean = false
-	): PopUpMenuItem {
-		return PopUpMenuItem.Builder(requireContext())
-			.setTitle(title)
-			.setTitleColor(titleColor)
-			.setTitleBold(true)
-			.setDismissOnClick(true)
-			.showTopDivider(showTopDivider)
-			.create()
-	}
-
-	private fun createRadioPopupItem(
-		title: CharSequence,
-		selected: Boolean,
-		activeColor: Int,
-		showTopDivider: Boolean = false,
-		dismissOnClick: Boolean = true,
-		onClick: () -> Unit
-	): PopUpMenuItem {
-		return PopUpMenuItem.Builder(requireContext())
-			.setTitle(title)
-			.showCompoundBtn(activeColor, PopUpMenuItem.CompoundButtonType.RADIO)
-			.setSelected(selected)
-			.showTopDivider(showTopDivider)
-			.setDismissOnClick(dismissOnClick)
-			.setOnClickListener { onClick() }
-			.create()
-	}
-
-	private fun createCheckPopupItem(
-		title: CharSequence,
-		selected: Boolean,
-		activeColor: Int,
-		showTopDivider: Boolean = false,
-		dismissOnClick: Boolean = true,
-		onClick: () -> Unit
-	): PopUpMenuItem {
-		return PopUpMenuItem.Builder(requireContext())
-			.setTitle(title)
-			.showCompoundBtn(activeColor, PopUpMenuItem.CompoundButtonType.CHECKBOX)
-			.setSelected(selected)
-			.showTopDivider(showTopDivider)
-			.setDismissOnClick(dismissOnClick)
-			.setOnClickListener { onClick() }
-			.create()
-	}
-
-	private fun dismissSortPopup() {
-		sortPopup?.dismiss()
-		sortPopup = null
-	}
-
-	private fun dismissFilterPopup() {
-		filterPopup?.dismiss()
-		filterPopup = null
-	}
-
-	private fun dismissPopups() {
-		dismissSortPopup()
-		dismissFilterPopup()
 	}
 
 	override fun getAnalyticsScreen() = "star_map_search"

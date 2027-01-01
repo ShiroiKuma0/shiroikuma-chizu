@@ -87,7 +87,7 @@ public class PairedDevicesAdapter extends FoundDevicesAdapter {
 			return true;
 		});
 
-		optionsMenu.show();
+		net.osmand.plus.chizu.ChizuMenuPills.show(optionsMenu, view);
 	}
 
 	private @ColorRes int getMenuIconColor() {

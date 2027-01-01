@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 白い熊 地図: view tags of the fork's own code -->
 <resources>
-	<!-- 白い熊 地図: view tag holding the next-turn box's recalculation spinner -->
+	<!-- holds the next-turn box's recalculation spinner -->
 	<item name="chizu_recalc_spinner" type="id" />
+	<item name="chizu_hint_text" type="id" />
+	<item name="chizu_pill_button" type="id" />
+	<!-- the filter look: which chip, pin or group line a view is -->
+	<item name="chizu_fl_tag_pin" type="id" />
+	<item name="chizu_fl_tag_chip" type="id" />
+	<item name="chizu_fl_tag_group" type="id" />
+	<item name="chizu_filter_head" type="id" />
+	<item name="chizu_ui_dialog_holder" type="id" />
 </resources>

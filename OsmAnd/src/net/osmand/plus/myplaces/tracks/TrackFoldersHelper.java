@@ -24,6 +24,7 @@ import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.configmap.tracks.SortByBottomSheet;
 import net.osmand.plus.configmap.tracks.appearance.ChangeAppearanceController;
 import net.osmand.plus.helpers.IntentHelper;
@@ -476,6 +477,7 @@ public class TrackFoldersHelper implements OnTrackFileMoveListener {
 	private void importTracks(@NonNull BaseTrackFolderFragment fragment) {
 		Intent intent = ImportHelper.getImportFileIntent();
 		intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+		ChizuFiles.tracks(intent); // 白い熊 地図 +017
 		AndroidUtils.startActivityForResultIfSafe(fragment, intent, IMPORT_FILE_REQUEST);
 	}
 

@@ -33,6 +33,7 @@ import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.helpers.IntentHelper;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.audionotes.AVActionType;
@@ -296,6 +297,10 @@ public class AttachedMediaUiHelper {
 	}
 
 	private void chooseFromGallery(@NonNull Linkable target, @Nullable Runnable onMediaChanged) {
+		if (ChizuFiles.isOwn()) { // 白い熊 地図 +017: our own file dialog, on the pictures
+			chooseMedia(ChizuFiles.gallery(createOpenMediaDocumentIntent()), target, onMediaChanged);
+			return;
+		}
 		PickVisualMediaRequest request = new PickVisualMediaRequest.Builder()
 				.setMediaType(PickVisualMedia.ImageAndVideo.INSTANCE)
 				.build();
@@ -303,7 +308,12 @@ public class AttachedMediaUiHelper {
 	}
 
 	private void chooseFromFiles(@NonNull Linkable target, @Nullable Runnable onMediaChanged) {
-		launchMediaPicker(new StartActivityForResult(), createOpenMediaDocumentIntent(), result -> {
+		chooseMedia(ChizuFiles.asking(createOpenMediaDocumentIntent(), R.string.chizu_files_what_media), target, onMediaChanged);
+	}
+
+	private void chooseMedia(@NonNull Intent intent, @NonNull Linkable target, @Nullable Runnable onMediaChanged) {
+		intent.putExtra(ChizuFiles.EXTRA_AS_PATH, true);
+		launchMediaPicker(new StartActivityForResult(), ChizuFiles.own(mapActivity, intent), result -> {
 			Intent data = result.getData();
 			if (data != null && result.getResultCode() == RESULT_OK) {
 				onMediaPicked(target, onMediaChanged, IntentHelper.getIntentUris(data), data.getFlags());

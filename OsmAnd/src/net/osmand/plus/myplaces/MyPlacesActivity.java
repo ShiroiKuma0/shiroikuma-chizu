@@ -36,6 +36,7 @@ import net.osmand.plus.LockableViewPager;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.activities.TabActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.mapcontextmenu.other.ShareMenu;
 import net.osmand.plus.myplaces.favorites.dialogs.FavoriteFoldersFragment;
@@ -337,6 +338,7 @@ public class MyPlacesActivity extends TabActivity {
 			Intent createFileIntent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
 			createFileIntent.setType("*/*");
 			createFileIntent.putExtra(Intent.EXTRA_TITLE, fileToSave.getName());
+			ChizuFiles.asking(createFileIntent, R.string.chizu_files_what_save); // 白い熊 地図 +017
 
 			AndroidUtils.startActivityForResultIfSafe(this, createFileIntent, REQUEST_CODE_CREATE_FILE);
 		}

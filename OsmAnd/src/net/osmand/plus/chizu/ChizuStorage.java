@@ -1,22 +1,29 @@
 package net.osmand.plus.chizu;
 
-import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.lifecycle.Lifecycle;
 
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
+import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.activities.RestartActivity;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -159,39 +166,100 @@ public class ChizuStorage {
 		return true;
 	}
 
-	/** Asked once per process, so a decline is not re-asked on every return to the map. */
-	private static boolean askedThisRun;
+	private static final long LOOK_AGAIN_MS = 500;
+
+	private static final Handler HANDLER = new Handler(Looper.getMainLooper());
+
+	/** Answered at this start: not asked again before the next one. */
+	private static boolean answered;
+	/** On the way to Android's page and back. */
+	private static boolean sentToGrant;
+	private static WeakReference<AlertDialog> shown = new WeakReference<>(null);
+
+	/** The map screen is made anew, not brought back after a turn of the phone. */
+	public static void onNewStart() {
+		answered = false;
+		sentToGrant = false;
+	}
 
 	/**
-	 * Ask for All-files access on start, when the Main storage folder needs it and does not have it.
+	 * 白い熊 地図 5.6.0+019: access to all files is checked at every start by hand, and asked for
+	 * right there when it is missing (白い熊, 2026-12-31, for all apps). Called on every resume of
+	 * the map screen, so never for the car's.
 	 *
-	 * <p><b>Why on start and not only in the storage settings.</b> The grant is per-install: it does
-	 * not travel in a backup, and it cannot — it is a special app-op, not a runtime permission, so
-	 * the sister-app restore contract cannot grant it either. A freshly installed 地図 therefore
-	 * comes up configured for a folder it may not open, and until now said nothing at all: it fell
-	 * back to another directory and carried on looking healthy, which is exactly how 白い熊 ended up
-	 * with a restored phone whose tracks were all present and none of them drawn.
+	 * <p><b>Why on start.</b> The grant is per-install: it is a special app-op, not a runtime
+	 * permission, so neither a backup nor the sister-app restore contract can carry it. A freshly
+	 * installed 地図 therefore comes up configured for a directory it may not open, falls back to
+	 * another one and looks healthy, with every track restored and none of them drawn.
 	 *
-	 * <p>Only asked when it would change something — the folder is genuinely out of reach — and only
-	 * once per run.
-	 *
-	 * <p><b>Straight to the system toggle</b> (白い熊, 2026-09-08), not a dialog offering to go
-	 * there: on a freshly restored phone this is the one thing standing between the app and its
-	 * maps, and a confirmation step in front of it is a step to nowhere. The toast carries the
-	 * reason, so the jump is not unexplained.
+	 * <p>The dialog waits for a first-run page, another dialog or permission request, a call and
+	 * the lock screen, and it does not come when another app opened this one.
 	 */
-	public static void askForStorageAccessOnStart(@NonNull Activity activity) {
-		if (askedThisRun || hasAllFilesAccess()) {
+	public static void askForStorageAccessOnStart(@NonNull MapActivity activity) {
+		HANDLER.removeCallbacksAndMessages(null);
+		if (hasAllFilesAccess()) {
+			AlertDialog open = shown.get();
+			if (open != null && open.isShowing()) {
+				open.dismiss();
+			}
+			if (sentToGrant && unreachableStorageFolder(activity.getApp()) != null) {
+				// The directory in use is chosen when the app starts.
+				RestartActivity.doRestart(activity, activity.getString(R.string.storage_permission_restart_is_required));
+			}
+			sentToGrant = false;
 			return;
 		}
-		OsmandApplication app = (OsmandApplication) activity.getApplicationContext();
-		File configured = unreachableStorageFolder(app);
-		if (configured == null) {
-			return;
+		sentToGrant = false;
+		if (!answered) {
+			askWhenFree(activity);
 		}
-		askedThisRun = true;
-		app.showToastMessage(activity.getString(R.string.chizu_storage_access_message,
-				configured.getAbsolutePath()));
-		requestAllFilesAccessIfNeeded(activity);
+	}
+
+	private static void askWhenFree(@NonNull MapActivity activity) {
+		HANDLER.postDelayed(() -> {
+			if (answered || hasAllFilesAccess() || activity.isFinishing() || activity.isDestroyed()
+					|| !activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+					|| !isStartedByHand(activity.getIntent())) {
+				return; // the next resume looks again
+			}
+			if (isFree(activity)) {
+				showRequest(activity);
+			} else {
+				askWhenFree(activity);
+			}
+		}, LOOK_AGAIN_MS);
+	}
+
+	private static boolean isStartedByHand(@Nullable Intent intent) {
+		return intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+				&& (intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+				|| intent.hasCategory("android.intent.category.MULTIWINDOW_LAUNCHER"));
+	}
+
+	/** Any other dialog, a permission request included, takes the focus of the window. */
+	private static boolean isFree(@NonNull MapActivity activity) {
+		KeyguardManager keyguard = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+		AudioManager audio = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+		int mode = audio != null ? audio.getMode() : AudioManager.MODE_NORMAL;
+		return activity.hasWindowFocus()
+				&& !activity.getFragmentsHelper().isFirstScreenShowing()
+				&& (keyguard == null || !keyguard.isKeyguardLocked())
+				&& mode != AudioManager.MODE_RINGTONE && mode != AudioManager.MODE_IN_CALL
+				&& mode != AudioManager.MODE_IN_COMMUNICATION;
+	}
+
+	private static void showRequest(@NonNull MapActivity activity) {
+		AlertDialog dialog = new AlertDialog.Builder(activity)
+				.setTitle(R.string.chizu_files_access)
+				.setMessage(R.string.chizu_files_ask_message)
+				.setPositiveButton(R.string.chizu_files_ask_grant, (d, which) -> {
+					answered = true;
+					sentToGrant = requestAllFilesAccessIfNeeded(activity);
+				})
+				.setNegativeButton(R.string.chizu_files_ask_not_now, (d, which) -> answered = true)
+				.setOnCancelListener(d -> answered = true)
+				.show();
+		ChizuPills.styleDialog(dialog);
+		shown = new WeakReference<>(dialog);
 	}
 }

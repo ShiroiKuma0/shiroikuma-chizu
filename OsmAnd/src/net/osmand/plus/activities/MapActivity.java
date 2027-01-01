@@ -264,6 +264,9 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		supportRequestWindowFeature(Window.FEATURE_NO_TITLE);
 		setRequestedOrientation(AndroidUiHelper.getScreenOrientation(this));
 		super.onCreate(savedInstanceState);
+		if (savedInstanceState == null) {
+			net.osmand.plus.chizu.ChizuStorage.onNewStart(); // 白い熊 地図 +019
+		}
 		if (savedInstanceState == null && IntentHelper.openInOwnTask(this)) {
 			return;
 		}
@@ -893,8 +896,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 			disableDrawer();
 		}
 
-		// shiroikuma fork: the Main storage folder is a shared one and needs All-files access,
-		// which no backup can carry. Ask on start when it is missing — see ChizuStorage.
+		// shiroikuma fork: access to all files, which no backup can carry, is checked at every
+		// start by hand and asked for when it is missing — see ChizuStorage.
 		net.osmand.plus.chizu.ChizuStorage.askForStorageAccessOnStart(this);
 
 		if (showWelcomeScreen && FirstUsageWizardFragment.showInstance(this)) {

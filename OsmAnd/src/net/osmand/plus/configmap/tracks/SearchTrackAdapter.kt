@@ -100,7 +100,7 @@ class SearchTracksAdapter(
         this.filteredItems = filteredItems
 
         items = ArrayList<Any>()
-        items.add(TracksAdapter.TYPE_SORT_TRACKS)
+        // 白い熊 地図 5.6.0+016: no sort and filter row, the filter head above the list has both
 
         if (Algorithms.isEmpty(trackItems)) {
             items.add(TracksAdapter.TYPE_NO_TRACKS)

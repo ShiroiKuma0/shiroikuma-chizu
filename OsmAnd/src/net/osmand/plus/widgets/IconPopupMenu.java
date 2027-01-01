@@ -91,6 +91,13 @@ public class IconPopupMenu implements MenuBuilder.Callback, MenuPresenter.Callba
 	 * @see #dismiss()
 	 */
 	public void show() {
+		// 白い熊 地図 5.6.0+014: a menu does not scroll while the screen has room
+		net.osmand.plus.chizu.ChizuMenuPills.fillIcons(mContext, mMenu);
+		int up = net.osmand.plus.chizu.ChizuMenuPills.missingBelow(mAnchor, mMenu);
+		if (up > 0) {
+			mPopup.show(0, -up);
+			return;
+		}
 		mPopup.show();
 	}
 

@@ -2,7 +2,6 @@ package net.osmand.plus.myplaces.favorites.dialogs;
 
 import static net.osmand.CollatorStringMatcher.StringMatcherMode.CHECK_CONTAINS;
 import static net.osmand.plus.myplaces.favorites.dialogs.FavoriteFoldersAdapter.TYPE_EMPTY_SEARCH;
-import static net.osmand.plus.myplaces.favorites.dialogs.FavoriteFoldersAdapter.TYPE_SORT_FAVORITE;
 
 import android.os.Bundle;
 import android.text.Editable;
@@ -37,6 +36,10 @@ import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.base.BaseFullScreenDialogFragment;
+import net.osmand.plus.chizu.ChizuFilterHead;
+import net.osmand.plus.chizu.ChizuFilterModel;
+import net.osmand.plus.chizu.ChizuFilterPrefs;
+import net.osmand.plus.chizu.ChizuFilterStyle;
 import net.osmand.plus.helpers.AndroidUiHelper;
 import net.osmand.plus.mapcontextmenu.editors.SelectPointsCategoryBottomSheet.CategorySelectionListener;
 import net.osmand.plus.myplaces.MyPlacesActivity;
@@ -75,6 +78,7 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 	public static final String FAVORITE_SEARCH_QUERY_KEY = "favorite_search_query_key";
 	public static final String FAVORITE_SEARCH_GROUP_KEY = "favorite_search_group_key";
 	public static final String FAVORITE_SEARCH_INCLUDE_ALL_KEY = "favorite_search_include_all_key";
+	private static final String CHOSEN_GROUP_KEY = "chizu_chosen_group";
 
 	protected final ItemsSelectionHelper<FavouritePoint> selectionHelper = new ItemsSelectionHelper<>(true);
 	private FavouritesHelper helper;
@@ -99,6 +103,11 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 	private ImageButton backButton;
 	private View appbar;
 
+	// 白い熊 地図 5.6.0+016: the filter look, with the groups as the share bar
+	private ChizuFilterHead filterHead;
+	@Nullable
+	private String chosenGroup;
+
 	private Location lastLocation;
 	private float lastHeading;
 	private boolean compassUpdateAllowed = true;
@@ -117,6 +126,7 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 			searchQuery = savedInstanceState.getString(FAVORITE_SEARCH_QUERY_KEY);
 			groupKey = savedInstanceState.getString(FAVORITE_SEARCH_GROUP_KEY);
 			includeAllGroups = savedInstanceState.getBoolean(FAVORITE_SEARCH_INCLUDE_ALL_KEY, false);
+			chosenGroup = savedInstanceState.getString(CHOSEN_GROUP_KEY);
 		}
 		if (arguments != null) {
 			if (searchQuery == null) {
@@ -148,6 +158,7 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 		outState.putString(FAVORITE_SEARCH_QUERY_KEY, searchQuery);
 		outState.putString(FAVORITE_SEARCH_GROUP_KEY, groupKey);
 		outState.putBoolean(FAVORITE_SEARCH_INCLUDE_ALL_KEY, includeAllGroups);
+		outState.putString(CHOSEN_GROUP_KEY, chosenGroup);
 	}
 
 	private void updatePoints(){
@@ -329,6 +340,8 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 	}
 
 	private void updateStatusBar() {
+		AndroidUiHelper.updateVisibility(appbar, selectionMode);
+		AndroidUiHelper.updateVisibility(filterHead, !selectionMode);
 		appbar.setBackgroundColor(selectionMode
 				? ColorUtilities.getToolbarActiveColor(app, nightMode)
 				: ColorUtilities.getAppBarColor(app, nightMode));
@@ -391,6 +404,7 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 
 		adapter.setSortMode(sortMode);
 		adapter.setItems(items);
+		updateFilterHead(items);
 	}
 
 	private void sortItems(@NonNull List<Object> items, @NonNull FavoriteListSortMode sortMode) {
@@ -399,23 +413,16 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 
 	private List<Object> getAdapterItems() {
 		List<Object> items = new ArrayList<>();
-		items.add(TYPE_SORT_FAVORITE);
-
 		List<FavouritePoint> list = new ArrayList<>();
 
 		if (Algorithms.isEmpty(filter)) {
 			if (Algorithms.isEmpty(searchQuery)) {
-				list.addAll(points);
-				selectionHelper.setAllItems(points);
-			} else {
+				addChosen(list, points);
+			} else if (filter == null) {
 				getFilter().filter(searchQuery);
 			}
 		} else {
-			for (Object object : filter) {
-				if (object instanceof FavouritePoint point) {
-					list.add(point);
-				}
-			}
+			addChosen(list, filter);
 		}
 
 		if (list.isEmpty()) {
@@ -426,6 +433,128 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 		}
 		return items;
 	}
+
+	/** Of these, the favourites of the chosen group; all of them while none is chosen. */
+	private void addChosen(@NonNull List<FavouritePoint> list, @NonNull Iterable<?> from) {
+		for (Object object : from) {
+			if (object instanceof FavouritePoint point
+					&& (chosenGroup == null || chosenGroup.equals(point.getCategory()))) {
+				list.add(point);
+			}
+		}
+	}
+
+	private static final String SORT = "sort";
+
+	private void updateFilterHead(@NonNull List<Object> items) {
+		if (filterHead == null) {
+			return;
+		}
+		android.content.Context c = filterHead.getContext();
+		ChizuFilterModel m = new ChizuFilterModel();
+		int found = 0;
+		for (Object item : items) {
+			if (item instanceof FavouritePoint) {
+				found++;
+			}
+		}
+		m.found = found;
+		m.total = points.size();
+		m.stateLabel = getString(R.string.chizu_fl_g_group);
+		m.stateIcon = R.drawable.ic_action_folder_favorites;
+		java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+		for (FavouritePoint point : points) {
+			counts.merge(point.getCategory(), 1, Integer::sum);
+		}
+		List<FavoriteGroup> groups = new ArrayList<>();
+		for (FavoriteGroup group : helper.getFavoriteGroups()) {
+			if (counts.containsKey(group.getName())) {
+				groups.add(group);
+			}
+		}
+		groups.sort((a, b) -> Integer.compare(counts.get(b.getName()), counts.get(a.getName())));
+		if (chosenGroup != null && !counts.containsKey(chosenGroup)) {
+			chosenGroup = null; // the group was emptied or renamed
+			app.runInUIThread(this::updateContent);
+		}
+		if (groups.size() > 1) {
+			int pins = 0;
+			for (FavoriteGroup group : groups) {
+				int color = group.getColor();
+				if (color == 0) {
+					color = ContextCompat.getColor(app, R.color.color_favorite);
+				}
+				m.states.add(new ChizuFilterModel.State(group.getName(), group.getDisplayName(app),
+						R.drawable.ic_action_favorite, color | 0xFF000000, counts.get(group.getName())));
+				if (pins++ < 6) {
+					m.defaultPins.add(ChizuFilterPrefs.pin(ChizuFilterHead.GROUP_STATE, group.getName()));
+				}
+			}
+			m.chosenState = chosenGroup;
+		}
+		FavoriteListSortMode mode = getTracksSortMode();
+		ChizuFilterModel.Group sort = new ChizuFilterModel.Group(SORT, getString(R.string.chizu_fl_group_sort),
+				R.drawable.ic_action_sort, ChizuFilterStyle.color(c, ChizuFilterStyle.BASE));
+		sort.sort = true;
+		sort.defaultChip = "name";
+		sort.reversed = mode == FavoriteListSortMode.NAME_DESCENDING;
+		addSort(sort, "name", R.string.shared_string_name, R.drawable.ic_action_sort_by_name_ascending, mode,
+				FavoriteListSortMode.NAME_ASCENDING, FavoriteListSortMode.NAME_DESCENDING);
+		addSort(sort, "nearest", R.string.chizu_fl_sort_nearest, R.drawable.ic_action_nearby, mode, FavoriteListSortMode.NEAREST, null);
+		addSort(sort, "centre", R.string.chizu_fl_sort_map_centre, R.drawable.ic_action_nearest_map_center, mode,
+				FavoriteListSortMode.NEAREST_TO_MAP_CENTER, null);
+		addSort(sort, "date", R.string.chizu_fl_sort_date, R.drawable.ic_action_sort_date_31, mode,
+				FavoriteListSortMode.DATE_DESCENDING, FavoriteListSortMode.DATE_ASCENDING);
+		m.groups.add(sort);
+		filterHead.setModel(m);
+	}
+
+	private void addSort(@NonNull ChizuFilterModel.Group group, @NonNull String id, int label, int icon,
+			@NonNull FavoriteListSortMode now, @NonNull FavoriteListSortMode first, @Nullable FavoriteListSortMode second) {
+		String name = getString(label);
+		boolean on = now == first || now == second;
+		ChizuFilterModel.Chip chip = new ChizuFilterModel.Chip(id, name, icon, group.color).on(on);
+		chip.pinnable = false;
+		chip.help = getString(second != null ? R.string.chizu_fl_sort_flip_help : R.string.chizu_fl_sort_help, name);
+		if (on && second != null) {
+			String shown = name + (now.name().endsWith("_ASCENDING") ? " ↑" : " ↓");
+			chip.chipLabel = shown;
+			chip.tokenLabel = shown;
+		}
+		group.add(chip);
+	}
+
+	private final ChizuFilterHead.Listener filterListener = new ChizuFilterHead.Listener() {
+		@Override
+		public void onClearAll() {
+			chosenGroup = null;
+			setTracksSortMode(FavoriteListSortMode.getDefaultSortMode(), false);
+		}
+
+		@Override
+		public void onState(@Nullable String group) {
+			chosenGroup = group;
+			updateContent();
+		}
+
+		@Override
+		public void onChip(@NonNull ChizuFilterModel.Group group, @NonNull ChizuFilterModel.Chip chip) {
+			FavoriteListSortMode now = getTracksSortMode();
+			setTracksSortMode(switch (chip.id) {
+				case "nearest" -> FavoriteListSortMode.NEAREST;
+				case "centre" -> FavoriteListSortMode.NEAREST_TO_MAP_CENTER;
+				case "date" -> now == FavoriteListSortMode.DATE_DESCENDING
+						? FavoriteListSortMode.DATE_ASCENDING : FavoriteListSortMode.DATE_DESCENDING;
+				default -> now == FavoriteListSortMode.NAME_ASCENDING
+						? FavoriteListSortMode.NAME_DESCENDING : FavoriteListSortMode.NAME_ASCENDING;
+			}, false);
+		}
+
+		@Override
+		public void onTokenRemoved(@NonNull ChizuFilterModel.Group group, @NonNull ChizuFilterModel.Chip chip) {
+			setTracksSortMode(FavoriteListSortMode.getDefaultSortMode(), false);
+		}
+	};
 
 	@NonNull
 	public Filter getFilter() {
@@ -499,10 +628,18 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 		View searchContainer = view.findViewById(R.id.search_container);
 		clearSearchQuery = searchContainer.findViewById(R.id.clearButton);
 		clearSearchQuery.setVisibility(View.GONE);
-		searchEditText = searchContainer.findViewById(R.id.searchEditText);
-		searchEditText.setHint(R.string.poi_filter_by_name);
-		searchEditText.setTextColor(ContextCompat.getColor(app, R.color.card_and_list_background_light));
-		searchEditText.setHintTextColor(ContextCompat.getColor(app, R.color.white_50_transparent));
+		// 白い熊 地図 5.6.0+016: the head stands in the toolbar's place; the toolbar comes back for a selection
+		filterHead = new ChizuFilterHead(view.getContext(), "favourites");
+		filterHead.setId(R.id.chizu_filter_head);
+		filterHead.setBack(v -> dismiss());
+		filterHead.setListener(filterListener);
+		searchEditText = filterHead.useOwnField(getString(R.string.chizu_fl_hint_favourites));
+		ViewGroup parent = (ViewGroup) appbar.getParent();
+		parent.addView(filterHead, parent.indexOfChild(appbar) + 1, new ViewGroup.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		filterHead.attachScrolling((RecyclerView) view.findViewById(R.id.recycler_view));
+		AndroidUiHelper.updateVisibility(appbar, selectionMode);
+		AndroidUiHelper.updateVisibility(filterHead, !selectionMode);
 		searchEditText.addTextChangedListener(new SimpleTextWatcher() {
 			@Override
 			public void afterTextChanged(Editable query) {
@@ -511,13 +648,6 @@ public class SearchFavoriteFragment extends BaseFullScreenDialogFragment impleme
 					searchQuery = newQueryText;
 					getFilter().filter(newQueryText);
 				}
-				AndroidUiHelper.updateVisibility(clearSearchQuery, query.length() > 0);
-			}
-		});
-		clearSearchQuery.setOnClickListener((v) -> {
-			if (!searchEditText.getText().toString().isEmpty()) {
-				searchEditText.setText("");
-				searchEditText.setSelection(0);
 			}
 		});
 	}

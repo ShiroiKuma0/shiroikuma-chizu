@@ -29,14 +29,12 @@ import net.osmand.plus.myplaces.favorites.dialogs.FragmentStateHolder;
 import net.osmand.plus.myplaces.tracks.ItemsSelectionHelper.SelectionHelperProvider;
 import net.osmand.plus.myplaces.tracks.dialogs.BaseTrackFolderFragment;
 import net.osmand.plus.myplaces.tracks.dialogs.MoveGpxFileBottomSheet.OnTrackFileMoveListener;
-import net.osmand.plus.myplaces.tracks.dialogs.TracksFilterFragment;
 import net.osmand.plus.utils.InsetTarget;
 import net.osmand.plus.utils.InsetTargetsCollection;
 import net.osmand.shared.gpx.SmartFolderUpdateListener;
 import net.osmand.plus.track.fragments.TrackMenuFragment;
 import net.osmand.plus.track.helpers.SelectGpxTask.SelectGpxTaskListener;
 import net.osmand.plus.utils.AndroidUtils;
-import net.osmand.plus.widgets.dialogbutton.DialogButton;
 import net.osmand.shared.gpx.filters.BaseTrackFilter;
 import net.osmand.shared.gpx.filters.FilterChangedListener;
 import net.osmand.shared.gpx.data.SmartFolder;
@@ -62,9 +60,8 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 	private TextView selectedCountTv;
 	private SmartFolder smartFolder;
 	private TrackFolder currentFolder;
-	private DialogButton resetAllButton;
-	private DialogButton saveButton;
-	private View bottomButtonsContainer;
+	private TextView saveSmartPill;
+	private TextView saveAsSmartPill;
 	private TracksSearchFilter externalFilter;
 	private DialogClosedListener dialogClosedListener;
 
@@ -90,14 +87,13 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 	public InsetTargetsCollection getInsetTargets() {
 		InsetTargetsCollection collection = super.getInsetTargets();
 		collection.replace(InsetTarget.createScrollable(R.id.recycler_view));
-		collection.replace(InsetTarget.createBottomContainer(R.id.buttons_container));
 		return collection;
 	}
 
 	@NonNull
 	protected SearchTracksAdapter createAdapter(@NonNull Context context, List<TrackItem> trackItems) {
 		if (externalFilter != null) {
-			return new SearchTracksAdapter(app, trackItems, nightMode, selectionMode, externalFilter);
+			return new SearchTracksAdapter(app, externalFilter.getAllItems(), nightMode, selectionMode, externalFilter);
 		} else {
 			TracksSearchFilter filter = new TracksSearchFilter(app, trackItems, currentFolder, null);
 			return new SearchTracksAdapter(app, trackItems, nightMode, selectionMode, filter);
@@ -107,7 +103,7 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 	@Override
 	protected void updateButtonsState() {
 		boolean enableSaveButton = false;
-		if (saveButton != null && smartFolder != null) {
+		if (smartFolder != null) {
 			boolean filtersChanged = false;
 			TracksSearchFilter searchFilter = (TracksSearchFilter) adapter.getFilter();
 			List<BaseTrackFilter> currentFilters = searchFilter.getAppliedFilters();
@@ -132,8 +128,8 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 
 	private void updateButtonsStateUI(boolean enableSaveButton) {
 		app.runInUIThread(() -> {
-			if (saveButton != null) {
-				saveButton.setEnabled(enableSaveButton);
+			if (!isAdded() || trackFilters == null) {
+				return;
 			}
 			AndroidUiHelper.setVisibility(selectionMode ? View.VISIBLE : View.GONE, selectButton, actionButton, selectedCountTv);
 			AndroidUiHelper.setVisibility(!selectionMode ? View.VISIBLE : View.GONE, searchContainer);
@@ -147,7 +143,15 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 				String count = String.valueOf(selectionHelper.getSelectedItems().size());
 				selectedCountTv.setText(count);
 			}
-			AndroidUiHelper.setVisibility(smartFolder == null ? View.GONE : View.VISIBLE, bottomButtonsContainer);
+			// 白い熊 地図 5.6.0+016: the toolbar for a selection, the filter head for everything else
+			View view = getView();
+			if (view != null) {
+				AndroidUiHelper.updateVisibility(view.findViewById(R.id.appbar), selectionMode);
+			}
+			AndroidUiHelper.updateVisibility(filterHead, !selectionMode);
+			AndroidUiHelper.updateVisibility(saveSmartPill, enableSaveButton && trackFilters.canSave());
+			AndroidUiHelper.updateVisibility(saveAsSmartPill, trackFilters.canSave()
+					&& !((TracksSearchFilter) adapter.getFilter()).getAppliedFilters().isEmpty());
 		});
 	}
 
@@ -324,23 +328,23 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 	}
 
 	private void setupBottomMenu(View view) {
-		bottomButtonsContainer = view.findViewById(R.id.buttons_container);
-		resetAllButton = view.findViewById(R.id.reset_all_button);
-		resetAllButton.setOnClickListener(v -> {
-			TracksSearchFilter filter = (TracksSearchFilter) adapter.getFilter();
-			filter.resetCurrentFilters();
-			filter.filter();
-		});
-
-		saveButton = view.findViewById(R.id.save_button);
-		saveButton.setOnClickListener(v -> {
-			TracksSearchFilter filter = (TracksSearchFilter) adapter.getFilter();
-			if (smartFolder != null) {
-				app.getSmartFolderHelper().saveSmartFolder(smartFolder, filter.getCurrentFilters());
-				app.showShortToastMessage(R.string.smart_folder_saved);
-				dismiss();
-			}
-		});
+		// 白い熊 地図 5.6.0+016: “Reset all” is the head's “Clear”, “Save” a pill in its fold-under
+		AndroidUiHelper.updateVisibility(view.findViewById(R.id.buttons_container), false);
+		AndroidUiHelper.updateVisibility(view.findViewById(R.id.top_divider), false);
+		if (smartFolder != null) {
+			saveSmartPill = filterHead.addExtraPill(getString(R.string.chizu_fl_save_smart, smartFolder.getFolderName()),
+					R.drawable.ic_action_folder_smart_outlined, v -> {
+						TracksSearchFilter filter = (TracksSearchFilter) adapter.getFilter();
+						app.getSmartFolderHelper().saveSmartFolder(smartFolder, filter.getCurrentFilters());
+						app.showShortToastMessage(R.string.smart_folder_saved);
+						dismiss();
+					});
+			filterHead.setOpen(true); // it was opened to change its filters
+		}
+		saveAsSmartPill = filterHead.addExtraPill(getString(R.string.chizu_fl_save_as_smart),
+				R.drawable.ic_action_folder_smart_outlined, v -> TrackFoldersHelper.showSaveSmartFolderDialog(requireActivity(),
+						nightMode, ((TracksSearchFilter) adapter.getFilter()).getCurrentFilters()));
+		updateButtonsState();
 	}
 
 	@Override
@@ -416,17 +420,8 @@ public class SearchMyPlacesTracksFragment extends SearchTrackBaseFragment implem
 	}
 
 	@Override
-	public void showFiltersDialog() {
-		FragmentManager manager = getFragmentManager();
-		TracksSearchFilter filter = (TracksSearchFilter) adapter.getFilter();
-		filter.setCurrentFolder(currentFolder);
-		if (manager != null) {
-			TracksFilterFragment.Companion.showInstance(app, manager, getTargetFragment(), filter, this, smartFolder, currentFolder);
-		}
-	}
-
-	@Override
 	public void onFilterChanged() {
+		super.onFilterChanged();
 		updateButtonsState();
 	}
 

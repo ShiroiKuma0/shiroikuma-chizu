@@ -44,7 +44,6 @@ import androidx.annotation.ColorInt;
 import androidx.annotation.ColorRes;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
-import androidx.core.util.Pair;
 import androidx.viewpager.widget.ViewPager;
 import androidx.viewpager.widget.ViewPager.OnPageChangeListener;
 
@@ -99,9 +98,6 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 	private static final int TEXT_COLOR_INDEX = 2;
 	private static final int PADDING_LEFT_INDEX = 3;
 	private static final int PADDING_RIGHT_INDEX = 4;
-
-	private final LinearLayout.LayoutParams defaultTabLayoutParams;
-	private final LinearLayout.LayoutParams expandedTabLayoutParams;
 
 	private final PageListener pageListener = new PageListener();
 	private OnTabReselectedListener tabReselectedListener;
@@ -162,6 +158,9 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 
 	private Locale locale;
 	private CustomTabProvider customTabProvider;
+	// 白い熊 地図 5.6.0+014: every tab bar in the house form; the tabs, their look and the outlines are ChizuTabs'
+	private final net.osmand.plus.chizu.ChizuTabs chizuTabs =
+			new net.osmand.plus.chizu.ChizuTabs(this, () -> pager == null ? currentPosition : pager.getCurrentItem());
 
 	public PagerSlidingTabStrip(Context context) {
 		this(context, null);
@@ -228,7 +227,10 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 		tabTypeface = FontCache.getMediumFont();
 		a.recycle();
 
-		setMarginBottomTabContainer();
+		shouldExpand = false; // the tabs hug their labels
+		isPaddingMiddle = false;
+		padding = 0;
+		setBackgroundColor(net.osmand.plus.chizu.ChizuRoles.color(context, "tab_ground"));
 
 		rectPaint = new Paint();
 		rectPaint.setAntiAlias(true);
@@ -239,19 +241,10 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 		dividerPaint.setAntiAlias(true);
 		dividerPaint.setStrokeWidth(dividerWidth);
 
-		defaultTabLayoutParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
-		expandedTabLayoutParams = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.0f);
 
 		if (locale == null) {
 			locale = getResources().getConfiguration().locale;
 		}
-	}
-
-	private void setMarginBottomTabContainer() {
-		ViewGroup.MarginLayoutParams mlp = (MarginLayoutParams) tabsContainer.getLayoutParams();
-		int bottomMargin = indicatorHeight >= underlineHeight ? indicatorHeight : underlineHeight;
-		mlp.setMargins(mlp.leftMargin, mlp.topMargin, mlp.rightMargin, bottomMargin);
-		tabsContainer.setLayoutParams(mlp);
 	}
 
 	public void setViewPager(ViewPager pager) {
@@ -271,13 +264,7 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 		View tabView;
 		for (int i = 0; i < tabCount; i++) {
 
-			if (pager.getAdapter() instanceof CustomTabProvider) {
-				tabView = ((CustomTabProvider) pager.getAdapter()).getCustomTabView(this, i);
-			} else if (customTabProvider != null) {
-				tabView = customTabProvider.getCustomTabView(this, i);
-			} else {
-				tabView = LayoutInflater.from(getContext()).inflate(R.layout.tab, this, false);
-			}
+			tabView = net.osmand.plus.chizu.ChizuTabs.tab(getContext(), pager.getAdapter().getPageTitle(i));
 
 			CharSequence title = pager.getAdapter().getPageTitle(i);
 
@@ -334,88 +321,36 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 			}
 		});
 
-		tabsContainer.addView(tabView, position, shouldExpand ? expandedTabLayoutParams : defaultTabLayoutParams);
+		tabsContainer.addView(tabView, position, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
 	}
 
 	private void updateTabStyles() {
-		if (tabBackgroundResId != 0) {
-			tabsContainer.setBackgroundResource(tabBackgroundResId);
-		}
-		if (pager.getAdapter() instanceof CustomTabProvider) {
-			((CustomTabProvider) pager.getAdapter()).tabStylesUpdated(tabsContainer, currentPosition);
-		} else if (customTabProvider != null) {
-			customTabProvider.tabStylesUpdated(tabsContainer, currentPosition);
-		} else {
-			for (int i = 0; i < tabCount; i++) {
-				View v = tabsContainer.getChildAt(i);
-				if (tabBackgroundResId != 0) {
-					v.setBackgroundResource(tabBackgroundResId);
-				}
-				v.setPadding(tabPadding, v.getPaddingTop(), tabPadding, v.getPaddingBottom());
-
-				TextView tabTitle = v.findViewById(R.id.tab_title);
-				if (tabTitle != null) {
-					tabTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, tabTextSize);
-					tabTitle.setTypeface(tabTypeface, pager.getCurrentItem() == i ? tabTypefaceSelectedStyle : tabTypefaceStyle);
-					switch (tabSelectionType) {
-						case ALPHA:
-							float alpha = pager.getCurrentItem() == i ? tabTextSelectedAlpha : tabTextAlpha;
-							tabTitle.setAlpha(alpha);
-							tabTitle.setTextColor(tabTextColor);
-							break;
-						case SOLID_COLOR:
-							tabTitle.setAlpha(OPAQUE);
-							tabTitle.setTextColor(pager.getCurrentItem() == i ? tabTextColor : tabInactiveTextColor);
-							break;
-					}
-					if (textAllCaps) {
-						tabTitle.setAllCaps(true);
-					}
-				}
-			}
-		}
+		requestLayout();
+		invalidate();
 	}
 
 	private void scrollToChild(int position, int offset) {
-		if (tabCount == 0) {
-			return;
-		}
-
-		int newScrollX = tabsContainer.getChildAt(position).getLeft() + offset;
-		if (position > 0 || offset > 0) {
-
-			//Half screen offset.
-			//- Either tabs start at the middle of the view scrolling straight away
-			//- Or tabs start at the begging (no padding) scrolling when indicator gets
-			//  to the middle of the view width
-			newScrollX -= scrollOffset;
-			Pair<Float, Float> lines = getIndicatorCoordinates();
-			newScrollX += ((lines.second - lines.first) / 2);
-		}
-
-		if (newScrollX != lastScrollX) {
-			lastScrollX = newScrollX;
-			scrollTo(newScrollX, 0);
+		if (tabCount > 0) {
+			chizuTabs.reveal();
 		}
 	}
 
-	private Pair<Float, Float> getIndicatorCoordinates() {
-		// default: line below current tab
-		View currentTab = tabsContainer.getChildAt(currentPosition);
-		float lineLeft = currentTab.getLeft();
-		float lineRight = currentTab.getRight();
+	@Override
+	protected void onMeasure(int widthSpec, int heightSpec) {
+		int height = chizuTabs.prepare(heightSpec);
+		super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+	}
 
-		// if there is an offset, start interpolating left and right coordinates between current and next tab
-		if (currentPositionOffset > 0f && currentPosition < tabCount - 1) {
+	@Override
+	protected void dispatchDraw(@NonNull Canvas canvas) {
+		super.dispatchDraw(canvas);
+		chizuTabs.draw(canvas);
+	}
 
-			View nextTab = tabsContainer.getChildAt(currentPosition + 1);
-			float nextTabLeft = nextTab.getLeft();
-			float nextTabRight = nextTab.getRight();
-
-			lineLeft = (currentPositionOffset * nextTabLeft + (1f - currentPositionOffset) * lineLeft);
-			lineRight = (currentPositionOffset * nextTabRight + (1f - currentPositionOffset) * lineRight);
-		}
-		return new Pair<Float, Float>(lineLeft, lineRight);
+	@Override
+	public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+		chizuTabs.touched(e);
+		return super.onInterceptTouchEvent(e);
 	}
 
 	@Override
@@ -458,34 +393,7 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 
 	@Override
 	protected void onDraw(Canvas canvas) {
-		super.onDraw(canvas);
-		if (isInEditMode() || tabCount == 0) {
-			return;
-		}
-
-		int height = getHeight();
-		// draw underline
-		if (indicatorBgColor != Color.TRANSPARENT) {
-			rectPaint.setColor(indicatorBgColor); // underlineColor
-			canvas.drawRect(padding, height - indicatorHeight, tabsContainer.getWidth() + padding, height, rectPaint);
-		}
-		// draw indicator line
-		Pair<Float, Float> lines = getIndicatorCoordinates();
-		rectPaint.setColor(indicatorColor); // indicatorColor
-		canvas.drawRect(lines.first + padding, height - indicatorHeight, lines.second + padding, height, rectPaint);
-		// draw underline
-		rectPaint.setColor(underlineColor); //underlineColor
-		canvas.drawRect(padding, height - underlineHeight, tabsContainer.getWidth() + padding, height, rectPaint);
-
-		// draw divider
-		if (dividerWidth != 0) {
-			dividerPaint.setStrokeWidth(dividerWidth);
-			dividerPaint.setColor(dividerColor);
-			for (int i = 0; i < tabCount - 1; i++) {
-				View tab = tabsContainer.getChildAt(i);
-				canvas.drawLine(tab.getRight(), tabsContainer.getTop(), tab.getRight(), tabsContainer.getBottom(), dividerPaint);
-			}
-		}
+		super.onDraw(canvas); // the outlines are drawn over the tabs, in dispatchDraw
 	}
 
 	public void setOnTabReselectedListener(OnTabReselectedListener tabReselectedListener) {
@@ -562,61 +470,17 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 
 	private void updateSelection(int position) {
 		for (int i = 0; i < tabCount; ++i) {
-			View tv = tabsContainer.getChildAt(i);
-			boolean selected = i == position;
-			tv.setSelected(selected);
-			if (selected) {
-				selected(tv);
-			} else {
-				notSelected(tv);
-			}
+			tabsContainer.getChildAt(i).setSelected(i == position);
 		}
+		updateTabStyles();
 	}
 
 	private void notSelected(View tab) {
-		if (tab != null) {
-			if (pager.getAdapter() instanceof CustomTabProvider) {
-				((CustomTabProvider) pager.getAdapter()).deselect(tab);
-			} else if (customTabProvider != null) {
-				customTabProvider.deselect(tab);
-			} else {
-				TextView title = tab.findViewById(R.id.tab_title);
-				if (title != null) {
-					title.setTypeface(tabTypeface, tabTypefaceStyle);
-					switch (tabSelectionType) {
-						case ALPHA:
-							title.setAlpha(tabTextAlpha);
-							break;
-						case SOLID_COLOR:
-							title.setTextColor(tabInactiveTextColor);
-							break;
-					}
-				}
-			}
-		}
+		updateTabStyles();
 	}
 
 	private void selected(View tab) {
-		if (tab != null) {
-			if (pager.getAdapter() instanceof CustomTabProvider) {
-				((CustomTabProvider) pager.getAdapter()).select(tab);
-			} else if (customTabProvider != null) {
-				customTabProvider.select(tab);
-			} else {
-				TextView title = tab.findViewById(R.id.tab_title);
-				if (title != null) {
-					title.setTypeface(tabTypeface, tabTypefaceSelectedStyle);
-					switch (tabSelectionType) {
-						case ALPHA:
-							title.setAlpha(tabTextSelectedAlpha);
-							break;
-						case SOLID_COLOR:
-							title.setTextColor(tabTextColor);
-							break;
-					}
-				}
-			}
-		}
+		updateTabStyles();
 	}
 
 	private boolean isDataSetChanged() {
@@ -850,7 +714,6 @@ public class PagerSlidingTabStrip extends HorizontalScrollView {
 	}
 
 	public void setShouldExpand(boolean shouldExpand) {
-		this.shouldExpand = shouldExpand;
 		if (pager != null) {
 			requestLayout();
 		}

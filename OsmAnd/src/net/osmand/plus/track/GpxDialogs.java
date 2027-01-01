@@ -34,6 +34,7 @@ import net.osmand.plus.R;
 import net.osmand.plus.activities.ActivityResultListener;
 import net.osmand.plus.activities.ActivityResultListener.OnActivityResultListener;
 import net.osmand.plus.activities.MapActivity;
+import net.osmand.plus.chizu.ChizuFiles;
 import net.osmand.plus.importfiles.GpxImportListener;
 import net.osmand.plus.importfiles.ImportHelper;
 import net.osmand.plus.plugins.PluginsFragment;
@@ -351,7 +352,7 @@ public class GpxDialogs {
 			Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
 			intent.setType("*/*");
 			try {
-				mapActivity.startActivityForResult(intent, OPEN_GPX_DOCUMENT_REQUEST);
+				mapActivity.startActivityForResult(ChizuFiles.own(mapActivity, ChizuFiles.tracks(intent)), OPEN_GPX_DOCUMENT_REQUEST); // 白い熊 地図 +017
 				mapActivity.registerActivityResultListener(new ActivityResultListener(OPEN_GPX_DOCUMENT_REQUEST, listener));
 			} catch (ActivityNotFoundException e) {
 				AndroidUtils.getApp(activity).showToastMessage(R.string.no_activity_for_intent);

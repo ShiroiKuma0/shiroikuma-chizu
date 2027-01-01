@@ -560,6 +560,8 @@ public class QuickSearchCustomPoiFragment extends BaseFullScreenDialogFragment i
 						QuickSearchPoiFilterFragment fragment = getQuickSearchPoiFilterFragment();
 						if (fragment != null) {
 							fragment.refreshList();
+						} else if (getQuickSearchDialogFragment() != null) {
+							getQuickSearchDialogFragment().showFilter(filterId);
 						}
 					}
 				});
