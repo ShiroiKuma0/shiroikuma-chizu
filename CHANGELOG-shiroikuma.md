@@ -18,7 +18,8 @@ sits on: `<upstream version>+<date>.<HH-MM>.g<sha>+<fork build>` (committer time
 - **Chats of 白い熊 GNU Jami as direct targets** of the share dialog, with their pictures. A protected contact
   is shown in the editor before anything of it is kept. A link goes as a link to an app that takes text.
 - **A mail with a fixed receiver** opens the share dialog with the direct targets too, when it carries a file or
-  a text. The target gets the files, or else the text, never the address.
+  a text. The target gets the files, or else the text, never the address. A file goes with its own type, not
+  with the type of the mail.
 - What scrolls sideways in the filters and the tabs ends at its own edge.
 - **Our own file dialog** for every save, every opened file and every chosen directory outside the app, in
   place of Android's picker, where the app may see all files (elsewhere Android's picker stays). Columns,

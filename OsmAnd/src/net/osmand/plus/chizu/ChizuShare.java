@@ -419,7 +419,7 @@ public final class ChizuShare {
 				if (o instanceof Uri)
 					files.add((Uri) o);
 		if (!files.isEmpty()) {
-			deliver(link, files, mSend.getType());
+			deliver(link, files, isMail(mSend) || mSend.hasExtra(Intent.EXTRA_EMAIL) ? typeOf(files) : mSend.getType());
 			return;
 		}
 		// A text goes as it is to an app that says it takes one, else as a file.
@@ -435,6 +435,28 @@ public final class ChizuShare {
 		} catch (IOException e) {
 			toast(R.string.chizu_share_failed);
 		}
+	}
+
+	/** The files' own type: that of a mail (message/rfc822) says nothing about what is attached to it. */
+	private String typeOf(List<Uri> files) {
+		String common = null;
+		for (Uri file : files) {
+			String type = null;
+			try {
+				type = mActivity.getContentResolver().getType(file);
+			} catch (RuntimeException e) {
+				// The provider does not answer: a type we do not know.
+			}
+			if (type == null || type.indexOf('/') < 0)
+				return "*/*";
+			if (common == null || common.equals(type))
+				common = type;
+			else if (common.substring(0, common.indexOf('/')).equals(type.substring(0, type.indexOf('/'))))
+				common = type.substring(0, type.indexOf('/')) + "/*";
+			else
+				return "*/*";
+		}
+		return common;
 	}
 
 	private ArrayList<Uri> one(File file) {
